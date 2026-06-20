@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>EnvironmentVariables</key>
+	<dict>
+		<key>HOME</key>
+		<string>/Users/slavkoklincov</string>
+		<key>PATH</key>
+		<string>/Users/slavkoklincov/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+		<key>USER</key>
+		<string>slavkoklincov</string>
+	</dict>
+	<key>KeepAlive</key>
+	<false/>
+	<key>Label</key>
+	<string>ai.geofrey.mlx</string>
+	<key>ProgramArguments</key>
+	<array>
+		<string>/Users/slavkoklincov/Code/geofrey.ai/.venv/bin/python</string>
+		<string>-m</string>
+		<string>mlx_lm</string>
+		<string>server</string>
+		<string>--model</string>
+		<string>mlx-community/Qwen3-4B-4bit</string>
+		<string>--port</string>
+		<string>8080</string>
+	</array>
+	<key>RunAtLoad</key>
+	<false/>
+	<key>StandardErrorPath</key>
+	<string>/Users/slavkoklincov/.knowledge/geofrey-mlx.log</string>
+	<key>StandardOutPath</key>
+	<string>/Users/slavkoklincov/.knowledge/geofrey-mlx.log</string>
+	<key>ThrottleInterval</key>
+	<integer>30</integer>
+	<key>UserName</key>
+	<string>slavkoklincov</string>
+	<key>WorkingDirectory</key>
+	<string>/Users/slavkoklincov/Code/geofrey.ai</string>
+</dict>
+</plist>

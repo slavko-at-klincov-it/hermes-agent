@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>EnvironmentVariables</key>
+	<dict>
+		<key>CODEX_HOME</key>
+		<string>/Users/slavkoklincov/Code/HermesAgent/runtime/codex-hermes-discord</string>
+		<key>HERMES_HOME</key>
+		<string>/Users/slavkoklincov/Code/HermesAgent/runtime/hermes</string>
+		<key>PATH</key>
+		<string>/Users/slavkoklincov/Code/HermesAgent/bin:/Users/slavkoklincov/Code/HermesAgent/runtime/hermes/hermes-agent/venv/bin:/Users/slavkoklincov/Code/HermesAgent/runtime/hermes/hermes-agent/node_modules/.bin:/Users/slavkoklincov/Code/HermesAgent/runtime/hermes/node/bin:/Users/slavkoklincov/.local/bin:/opt/homebrew/bin:/opt/homebrew/sbin:/usr/local/bin:/System/Cryptexes/App/usr/bin:/usr/bin:/bin:/usr/sbin:/sbin:/var/run/com.apple.security.cryptexd/codex.system/bootstrap/usr/local/bin:/var/run/com.apple.security.cryptexd/codex.system/bootstrap/usr/bin:/var/run/com.apple.security.cryptexd/codex.system/bootstrap/usr/appleinternal/bin:/pkg/env/global/bin:/Users/slavkoklincov/.lmstudio/bin:/Applications/Codex.app/Contents/Resources</string>
+		<key>VIRTUAL_ENV</key>
+		<string>/Users/slavkoklincov/Code/HermesAgent/runtime/hermes/hermes-agent/venv</string>
+	</dict>
+	<key>KeepAlive</key>
+	<true/>
+	<key>Label</key>
+	<string>ai.hermes.gateway</string>
+	<key>LimitLoadToSessionType</key>
+	<array>
+		<string>Aqua</string>
+		<string>Background</string>
+	</array>
+	<key>ProgramArguments</key>
+	<array>
+		<string>/Users/slavkoklincov/Code/HermesAgent/runtime/hermes/hermes-agent/venv/bin/python</string>
+		<string>-m</string>
+		<string>hermes_cli.main</string>
+		<string>gateway</string>
+		<string>run</string>
+		<string>--replace</string>
+	</array>
+	<key>RunAtLoad</key>
+	<true/>
+	<key>StandardErrorPath</key>
+	<string>/Users/slavkoklincov/Code/HermesAgent/runtime/hermes/logs/gateway.error.log</string>
+	<key>StandardOutPath</key>
+	<string>/Users/slavkoklincov/Code/HermesAgent/runtime/hermes/logs/gateway.log</string>
+	<key>WorkingDirectory</key>
+	<string>/Users/slavkoklincov/Code/HermesAgent/runtime/hermes</string>
+</dict>
+</plist>

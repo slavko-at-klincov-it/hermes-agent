@@ -1,0 +1,19 @@
+# Secrets and auth
+secrets/
+**/.env
+**/auth.json
+
+# Local agent state
+.codex/
+
+# Runtime installs, generated state, caches, logs, live configs, and test worktrees.
+runtime/
+
+# Backups can contain copied auth and historical state.
+backups/
+
+# Local/editor noise
+.DS_Store
+__pycache__/
+*.py[cod]
+.codex/active-goal/*.tmp

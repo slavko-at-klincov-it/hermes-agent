@@ -1,0 +1,342 @@
+#!/usr/bin/env python3
+"""Hermes Discord preflight without leaking secrets."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import re
+import subprocess
+import sys
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+from pathlib import Path
+from typing import Any
+
+
+API_BASE = "https://discord.com/api/v10"
+PROJECT_HOME = Path(os.getenv("HERMES_AGENT_PROJECT_HOME", "/Users/slavkoklincov/Code/HermesAgent"))
+DEFAULT_ENV = Path(os.getenv("HERMES_ENV_PATH", str(PROJECT_HOME / "runtime/hermes/.env")))
+DEFAULT_CONFIG = Path(os.getenv("HERMES_CONFIG_PATH", str(PROJECT_HOME / "runtime/hermes/config.yaml")))
+BOT_PERMISSIONS = 68672
+BOT_SCOPES = "bot applications.commands"
+
+FLAG_GATEWAY_GUILD_MEMBERS = 1 << 14
+FLAG_GATEWAY_GUILD_MEMBERS_LIMITED = 1 << 15
+FLAG_GATEWAY_MESSAGE_CONTENT = 1 << 18
+FLAG_GATEWAY_MESSAGE_CONTENT_LIMITED = 1 << 19
+
+
+def load_env(path: Path) -> dict[str, str]:
+    values: dict[str, str] = {}
+    if not path.exists():
+        return values
+    for line in path.read_text(errors="replace").splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, value = line.split("=", 1)
+        value = value.strip().strip('"').strip("'")
+        values[key.strip()] = value
+    return values
+
+
+def load_config_channel_ids(path: Path) -> list[str]:
+    if not path.exists():
+        return []
+    text = path.read_text(errors="replace")
+    ids: set[str] = set()
+
+    try:
+        import yaml  # type: ignore
+
+        cfg = yaml.safe_load(text) or {}
+        discord = cfg.get("discord") or {}
+        free_response = discord.get("free_response_channels") or ""
+        if isinstance(free_response, str):
+            ids.update(re.findall(r"\b\d{17,20}\b", free_response))
+        elif isinstance(free_response, (list, tuple)):
+            ids.update(str(item) for item in free_response if re.fullmatch(r"\d{17,20}", str(item)))
+        prompts = discord.get("channel_prompts") or {}
+        if isinstance(prompts, dict):
+            ids.update(str(key) for key in prompts if re.fullmatch(r"\d{17,20}", str(key)))
+    except Exception:
+        ids.update(re.findall(r"\b\d{17,20}\b", text))
+
+    return sorted(ids)
+
+
+def request(method: str, path: str, token: str, body: dict[str, Any] | None = None) -> tuple[int, Any]:
+    data = None
+    if body is not None:
+        data = json.dumps(body).encode("utf-8")
+    req = urllib.request.Request(
+        API_BASE + path,
+        data=data,
+        method=method,
+        headers={
+            "Authorization": f"Bot {token}",
+            "Content-Type": "application/json",
+            "User-Agent": "HermesDiscordPreflight/1.0",
+        },
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=20) as resp:
+            raw = resp.read().decode("utf-8", errors="replace")
+            if not raw:
+                return resp.status, None
+            return resp.status, json.loads(raw)
+    except urllib.error.HTTPError as exc:
+        raw = exc.read().decode("utf-8", errors="replace")
+        try:
+            parsed: Any = json.loads(raw)
+        except Exception:
+            parsed = {"message": raw[:500]}
+        return exc.code, parsed
+
+
+def app_capabilities(app: dict[str, Any]) -> dict[str, Any]:
+    flags = int(app.get("flags") or 0)
+    return {
+        "flags": flags,
+        "message_content_intent": bool(
+            flags & (FLAG_GATEWAY_MESSAGE_CONTENT | FLAG_GATEWAY_MESSAGE_CONTENT_LIMITED)
+        ),
+        "guild_members_intent": bool(
+            flags & (FLAG_GATEWAY_GUILD_MEMBERS | FLAG_GATEWAY_GUILD_MEMBERS_LIMITED)
+        ),
+        "bot_public": app.get("bot_public"),
+        "bot_require_code_grant": app.get("bot_require_code_grant"),
+        "install_params": app.get("install_params"),
+    }
+
+
+def channel_type_name(type_id: Any) -> str:
+    names = {
+        0: "text",
+        2: "voice",
+        4: "category",
+        5: "announcement",
+        10: "announcement_thread",
+        11: "public_thread",
+        12: "private_thread",
+        13: "stage",
+        15: "forum",
+        16: "media",
+    }
+    try:
+        return names.get(int(type_id), f"unknown({type_id})")
+    except Exception:
+        return f"unknown({type_id})"
+
+
+def invite_url(client_id: str) -> str:
+    query = urllib.parse.urlencode(
+        {
+            "client_id": client_id,
+            "scope": BOT_SCOPES,
+            "permissions": str(BOT_PERMISSIONS),
+        },
+        quote_via=urllib.parse.quote,
+    )
+    return f"https://discord.com/oauth2/authorize?{query}"
+
+
+def build_report(args: argparse.Namespace) -> tuple[dict[str, Any], str | None]:
+    env = load_env(args.env)
+    token = env.get("DISCORD_BOT_TOKEN") or os.environ.get("DISCORD_BOT_TOKEN", "")
+    if not token:
+        raise SystemExit(f"DISCORD_BOT_TOKEN missing in env or {args.env}")
+
+    configured_channels = load_config_channel_ids(args.config)
+    user_status, user = request("GET", "/users/@me", token)
+    app_status, app = request("GET", "/oauth2/applications/@me", token)
+    guild_status, guilds = request("GET", "/users/@me/guilds", token)
+
+    if not isinstance(user, dict):
+        user = {}
+    if not isinstance(app, dict):
+        app = {}
+    if not isinstance(guilds, list):
+        guilds = []
+
+    channel_results: list[dict[str, Any]] = []
+    for channel_id in configured_channels:
+        status, data = request("GET", f"/channels/{channel_id}", token)
+        if isinstance(data, dict):
+            channel_results.append(
+                {
+                    "id": channel_id,
+                    "status": status,
+                    "discord_code": data.get("code"),
+                    "name": data.get("name"),
+                    "guild_id": data.get("guild_id"),
+                    "type": data.get("type"),
+                    "message": data.get("message"),
+                }
+            )
+        else:
+            channel_results.append({"id": channel_id, "status": status, "message": str(data)})
+
+    guild_channels: list[dict[str, Any]] = []
+    for guild in guilds:
+        guild_id = str(guild.get("id") or "")
+        if not guild_id:
+            continue
+        status, data = request("GET", f"/guilds/{guild_id}/channels", token)
+        items = []
+        if isinstance(data, list):
+            for ch in sorted(data, key=lambda item: (item.get("position", 0), item.get("id", ""))):
+                items.append(
+                    {
+                        "id": ch.get("id"),
+                        "name": ch.get("name"),
+                        "type": channel_type_name(ch.get("type")),
+                        "type_id": ch.get("type"),
+                        "parent_id": ch.get("parent_id"),
+                        "position": ch.get("position"),
+                    }
+                )
+        guild_channels.append(
+            {
+                "guild_id": guild_id,
+                "guild_name": guild.get("name"),
+                "status": status,
+                "count": len(items),
+                "items": items,
+                "error": data if not isinstance(data, list) else None,
+            }
+        )
+
+    send_result = None
+    if args.send_channel:
+        content = args.message or f"Hermes Discord preflight {time.strftime('%Y-%m-%d %H:%M:%S')}"
+        status, data = request("POST", f"/channels/{args.send_channel}/messages", token, {"content": content})
+        if isinstance(data, dict):
+            send_result = {
+                "status": status,
+                "id": data.get("id"),
+                "channel_id": data.get("channel_id"),
+                "discord_code": data.get("code"),
+                "message": data.get("message"),
+            }
+        else:
+            send_result = {"status": status, "message": str(data)}
+
+    client_id = str(app.get("id") or user.get("id") or "")
+    report = {
+        "bot": {
+            "status": user_status,
+            "id": user.get("id"),
+            "username": user.get("username"),
+            "bot": user.get("bot"),
+        },
+        "application": {
+            "status": app_status,
+            "id": app.get("id"),
+            "name": app.get("name"),
+            "capabilities": app_capabilities(app),
+        },
+        "guilds": {
+            "status": guild_status,
+            "count": len(guilds),
+            "items": [
+                {
+                    "id": guild.get("id"),
+                    "name": guild.get("name"),
+                    "owner": guild.get("owner"),
+                    "permissions": guild.get("permissions"),
+                }
+                for guild in guilds
+            ],
+        },
+        "configured_channels": {
+            "count": len(configured_channels),
+            "reachable_count": sum(1 for item in channel_results if item.get("status") == 200),
+            "items": channel_results,
+        },
+        "guild_channels": guild_channels,
+        "send_result": send_result,
+        "invite": {
+            "url": invite_url(client_id) if client_id else None,
+            "permissions": BOT_PERMISSIONS,
+            "scopes": BOT_SCOPES,
+        },
+    }
+    return report, report["invite"]["url"]
+
+
+def print_text(report: dict[str, Any]) -> None:
+    print("Hermes Discord Preflight")
+    print(f"bot: {report['bot'].get('username')} ({report['bot'].get('id')}) status={report['bot'].get('status')}")
+    caps = report["application"]["capabilities"]
+    print(
+        "app: "
+        f"{report['application'].get('name')} status={report['application'].get('status')} "
+        f"message_content={caps.get('message_content_intent')} "
+        f"guild_members={caps.get('guild_members_intent')}"
+    )
+    print(f"guilds: {report['guilds']['count']}")
+    for guild in report["guilds"]["items"]:
+        print(f"  - {guild.get('name')} ({guild.get('id')}) permissions={guild.get('permissions')}")
+    channels = report["configured_channels"]
+    print(f"configured_channels: reachable={channels['reachable_count']}/{channels['count']}")
+    for item in channels["items"]:
+        suffix = ""
+        if item.get("status") == 200:
+            suffix = f" name=#{item.get('name')} guild={item.get('guild_id')}"
+        else:
+            suffix = f" code={item.get('discord_code')} message={item.get('message')}"
+        print(f"  - {item.get('id')}: status={item.get('status')}{suffix}")
+    for guild in report.get("guild_channels") or []:
+        print(
+            f"guild_channels: {guild.get('guild_name')} ({guild.get('guild_id')}) "
+            f"status={guild.get('status')} count={guild.get('count')}"
+        )
+        for item in guild.get("items") or []:
+            print(
+                f"  - #{item.get('name')} ({item.get('id')}) "
+                f"type={item.get('type')} parent={item.get('parent_id')}"
+            )
+    if report.get("send_result") is not None:
+        print(f"send_result: {json.dumps(report['send_result'], ensure_ascii=False)}")
+    if report["guilds"]["count"] == 0:
+        print(f"invite_url: {report['invite']['url']}")
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--env", type=Path, default=DEFAULT_ENV)
+    parser.add_argument("--config", type=Path, default=DEFAULT_CONFIG)
+    parser.add_argument("--json", action="store_true", help="print JSON report")
+    parser.add_argument("--open-invite", action="store_true", help="open the least-privilege bot OAuth invite URL")
+    parser.add_argument("--wait", type=int, default=0, help="poll for up to N seconds until the bot is in a guild")
+    parser.add_argument("--send-channel", help="send a smoke message to this channel ID")
+    parser.add_argument("--message", help="message for --send-channel")
+    args = parser.parse_args(argv)
+
+    deadline = time.monotonic() + max(0, args.wait)
+    report: dict[str, Any] | None = None
+    invite: str | None = None
+    while True:
+        report, invite = build_report(args)
+        if report["guilds"]["count"] > 0 or time.monotonic() >= deadline:
+            break
+        time.sleep(5)
+
+    assert report is not None
+    if args.open_invite and invite:
+        subprocess.run(["open", invite], check=False)
+
+    if args.json:
+        print(json.dumps(report, indent=2, ensure_ascii=False))
+    else:
+        print_text(report)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
