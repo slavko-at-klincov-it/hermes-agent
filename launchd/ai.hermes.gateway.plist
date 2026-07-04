@@ -6,6 +6,12 @@
 	<dict>
 		<key>CODEX_HOME</key>
 		<string>/Users/slavkoklincov/Code/HermesAgent/runtime/codex-hermes-discord</string>
+		<key>HERMES_CODEX_BRIDGE_REQUIRED</key>
+		<string>1</string>
+		<key>HERMES_CODEX_BRIDGE_TIMEOUT</key>
+		<string>180</string>
+		<key>HERMES_CODEX_BRIDGE_URL</key>
+		<string>http://127.0.0.1:8765</string>
 		<key>HERMES_HOME</key>
 		<string>/Users/slavkoklincov/Code/HermesAgent/runtime/hermes</string>
 		<key>PATH</key>

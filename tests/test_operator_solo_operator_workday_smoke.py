@@ -1,0 +1,84 @@
+import asyncio
+from pathlib import Path
+
+from scripts import operator_solo_operator_workday_smoke as smoke
+from scripts import operator_workbench_validate as validator
+
+
+def _artifact_text(artifact_type: str, *, date: str = "YYYY-MM-DD") -> str:
+    sections = validator.ARTIFACT_TYPES[artifact_type]["sections"]
+    body = "\n\n".join(f"## {section}\n\nTemplate {section}." for section in sections)
+    return (
+        "---\n"
+        f"type: {artifact_type}\n"
+        f"date: {date}\n"
+        "sources: []\n"
+        "tags: []\n"
+        "status: draft\n"
+        "customer_slug:\n"
+        "---\n\n"
+        "# Template\n\n"
+        f"{body}\n"
+    )
+
+
+def _create_source_workbench(tmp_path: Path) -> Path:
+    workbench = tmp_path / "source-workbench"
+    for artifact_type, spec in validator.ARTIFACT_TYPES.items():
+        (workbench / str(spec["folder"])).mkdir(parents=True, exist_ok=True)
+        template = workbench / "templates" / f"{artifact_type}.md"
+        template.parent.mkdir(parents=True, exist_ok=True)
+        template.write_text(_artifact_text(artifact_type), encoding="utf-8")
+    (workbench / "README.md").write_text("# Source Workbench\n", encoding="utf-8")
+    return workbench
+
+
+def test_operator_workday_smoke_runs_router_helper_and_validator(tmp_path: Path) -> None:
+    source_workbench = _create_source_workbench(tmp_path)
+
+    payload = asyncio.run(smoke.run_smoke(source_workbench=source_workbench))
+
+    assert payload["status"] == "PASS"
+    assert payload["decision"]["route"] == "delegate_codex"
+    assert payload["decision"]["task_has_workday"] is True
+    assert payload["decision"]["artifact_mode"] == "mission-control"
+    assert payload["workday"]["status"] == "PASS"
+    assert payload["workday"]["external_source_count"] >= 1
+    assert payload["workday"]["artifact_count"] >= 20
+    assert payload["workday"]["live_actions_held"] is True
+    assert set(payload["orchestrator_validation"]["changed_types"]).issuperset(smoke.EXPECTED_ARTIFACT_TYPES)
+    assert "short-video-script-pack" in payload["orchestrator_validation"]["changed_types"]
+    assert payload["orchestrator_validation"]["status"] == "PASS"
+    assert payload["delegate"]["simulated_codex_cli"] is True
+    assert "repurposing-plan" in payload["orchestrator_validation"]["changed_types"]
+    assert payload["secret_policy"]["discord_token_required"] is False
+    assert payload["secret_policy"]["codex_auth_required"] is False
+    assert payload["claim_boundary"]["complete_agentic_marketing_team"] == "BLOCKED"
+    assert payload["claim_boundary"]["safe_claim"] == (
+        "Workday Discord fallback smoke passed with simulated Codex; no autonomous live marketing team or external action is proven."
+    )
+    assert "local_agentic_loop" in payload["claim_boundary"]["blocked_gates"]
+    assert "non_simulated_codex_gateway_smoke" in payload["claim_boundary"]["blocked_gates"]
+
+
+def test_operator_workday_smoke_cli_prints_claim_boundary(tmp_path: Path, capsys) -> None:
+    source_workbench = _create_source_workbench(tmp_path)
+
+    rc = smoke.main(["--source-workbench", str(source_workbench)])
+
+    output = capsys.readouterr().out
+    assert rc == 0
+    assert "status=PASS" in output
+    assert "complete_agentic_marketing_team=BLOCKED" in output
+    assert (
+        "safe_claim=Workday Discord fallback smoke passed with simulated Codex; no autonomous live marketing team "
+        "or external action is proven."
+    ) in output
+
+
+def test_operator_workday_smoke_fails_closed_for_missing_workbench(tmp_path: Path) -> None:
+    payload = asyncio.run(smoke.run_smoke(source_workbench=tmp_path / "missing-workbench"))
+
+    assert payload["status"] == "FAIL"
+    assert "source workbench missing" in payload["reason"]
+    assert payload["claim_boundary"]["complete_agentic_marketing_team"] == "BLOCKED"

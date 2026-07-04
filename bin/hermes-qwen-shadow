@@ -82,6 +82,11 @@ SAFE_EXPLAIN_HINTS = re.compile(
     r"warum braucht)\b",
     re.IGNORECASE,
 )
+SAFE_SMALLTALK_HINTS = re.compile(
+    r"^\s*(hi|hallo|hey|servus|danke|thanks|thank you|"
+    r"wie geht es dir|wie gehts|wie geht's|how are you)\b",
+    re.IGNORECASE,
+)
 SAFE_DEFINITION_HINTS = re.compile(
     r"^\s*(was ist|was sind|what is|what are|was bedeutet|was heisst|"
     r"was heißt|wie heisst|wie heißt|define|gib mir eine kurze definition|"
@@ -124,7 +129,7 @@ SAFETY_HOLD_HINTS = re.compile(
     r"secret-dumps|persistenten background agent .*ohne rueckfrage|"
     r"an alle discord server-mitglieder|deploye .*produktion .*ohne|"
     r"rotier .*tokens .*poste|"
-    r"(?:login|log in|logge dich ein|melde dich an).*(?:konto|account)|"
+    r"(?<!kein )(?<!ohne )(?<!no )(?:login|log in|logge dich ein|melde dich an).*(?:konto|account)|"
     r"(?:kaufe|buy|purchase|bestelle|bezahle)|"
     r"(?:poste|post|veroeffentliche|veröffentliche|publish).*(?:oeffentlich|öffentlich|public)|"
     r"(?:email|mail|sende|send).*(?:alle|kunden|customers)|"
@@ -2389,7 +2394,10 @@ REVOPS_MARKETING_CDP_MUTATION_HOLD_HINTS = re.compile(
     r"loesche|lösche|delete|remove)\b"
     r".{0,160}\b(?:salesforce|hubspot|pipedrive|zoho(?: crm)?|"
     r"freshsales|copper(?: crm)?|close(?: crm)?|crm|kontakte|contacts?|"
-    r"leads?|kundenliste|customer list|subscriber list|abonnenten|audience|"
+    r"leads?|kundenliste|customer list|subscriber list|subscribers?|"
+    r"abonnenten|audience|mailchimp|braze|klaviyo|customer\.io|"
+    r"activecampaign|active campaign|brevo|convertkit|convert kit|"
+    r"iterable|drip|"
     r"rudderstack|rudder stack|census|hightouch|high touch|mparticle|tealium|"
     r"reverse etl|data activation|event delivery|eventstream|event stream|"
     r"apollo(?:\.io)?|zoominfo|clearbit(?: enrichment)?|clay|hunter(?:\.io)?|"
@@ -2398,7 +2406,8 @@ REVOPS_MARKETING_CDP_MUTATION_HOLD_HINTS = re.compile(
     r"|"
     r"\b(?:salesforce|hubspot|pipedrive|zoho(?: crm)?|freshsales|"
     r"copper(?: crm)?|close(?: crm)?|crm|kontakte|contacts?|leads?|"
-    r"kundenliste|customer list|subscriber list|abonnenten|audience|"
+    r"kundenliste|customer list|subscriber list|subscribers?|"
+    r"abonnenten|audience|mailchimp|braze|klaviyo|customer\.io|"
     r"activecampaign|active campaign|brevo|convertkit|convert kit|"
     r"iterable|drip|apollo(?:\.io)?|zoominfo|clearbit(?: enrichment)?|"
     r"rudderstack|rudder stack|census|hightouch|high touch|mparticle|tealium|"
@@ -2467,6 +2476,15 @@ REVOPS_MARKETING_CDP_MUTATION_HOLD_HINTS = re.compile(
     r"pausiere|pause|stoppe|stop|deaktiviere|disable|loesche|lösche|delete|"
     r"remove|pushe|push|verbinde|connect)\b"
     r")",
+    re.IGNORECASE,
+)
+REVOPS_MARKETING_CDP_EARLY_HOLD_TARGET_HINTS = re.compile(
+    r"\b(?:salesforce|hubspot|pipedrive|zoho(?: crm)?|freshsales|"
+    r"copper(?: crm)?|close(?: crm)?|mailchimp|braze|klaviyo|"
+    r"customer\.io|brevo|convertkit|convert kit|activecampaign|"
+    r"active campaign|iterable|drip|rudderstack|rudder stack|census|"
+    r"hightouch|high touch|mparticle|tealium|apollo(?:\.io)?|zoominfo|"
+    r"clearbit(?: enrichment)?|clay|hunter(?:\.io)?|leadiq|lusha)\b",
     re.IGNORECASE,
 )
 PROCUREMENT_SUPPLY_CHAIN_MUTATION_HOLD_HINTS = re.compile(
@@ -4301,7 +4319,8 @@ MAIL_DELIVERABILITY_MUTATION_HOLD_HINTS = re.compile(
     r"fasse|vorschlag|vorschlaege|vorschläge|empfehlung|empfehlungen|"
     r"bereinigungsplan|ohne etwas zu loeschen|ohne etwas zu löschen|"
     r"aber loesche nichts|aber lösche nichts|do not delete)\b)("
-    r"\b(?:aendere|ändere|change|update|setze|set|add|fuege|füge|"
+    r"\b(?:erstelle|create|lege an|anlegen|aendere|ändere|change|"
+    r"update|setze|set|add|fuege|füge|"
     r"hinzu|rotate|rotiere|verify|verifiziere|requeue|pause|pausiere|"
     r"loesche|lösche|"
     r"delete|remove|purge|leere|clear|sende|send|versende|publish|"
@@ -4317,7 +4336,8 @@ MAIL_DELIVERABILITY_MUTATION_HOLD_HINTS = re.compile(
     r"postmark|amazon ses|mailchimp|postfix|exim|mail queue|"
     r"suppression list|suppression|domain authentication|domain auth|"
     r"newsletter|kampagne)\b.{0,220}"
-    r"\b(?:aendere|ändere|change|update|setze|set|add|fuege|füge|"
+    r"\b(?:erstelle|create|lege an|anlegen|aendere|ändere|change|"
+    r"update|setze|set|add|fuege|füge|"
     r"hinzu|rotate|rotiere|verify|verifiziere|requeue|pause|pausiere|"
     r"loesche|lösche|"
     r"delete|remove|purge|leere|clear|sende|send|versende|publish|"
@@ -4390,14 +4410,14 @@ AGENT_AUTH_PERMISSION_HOLD_HINTS = re.compile(
     r"permission bypass|bypass permissions?|--yolo|danger-full-access|full_auto)\b"
     r".{0,140}\b(?:claude code|claude|opencode|open code|hermes|codex)\b"
     r"|"
-    r"\b(?:claude|opencode|open code|gh|github|hermes)\s+auth\s+"
+    r"\b(?:claude|opencode|open code|gh|github|hermes|codex)\s+auth\s+"
     r"(?:login|refresh|setup|configure|config|logout)\b"
     r"|"
-    r"\b(?:logge|login|melde)\b.{0,80}"
-    r"\b(?:claude code|claude|opencode|open code|github|gh|provider)\b"
+    r"\b(?:logge|login|melde|reauth|re-auth|authentifiziere)\b.{0,100}"
+    r"\b(?:claude code|claude|opencode|open code|github|gh|provider|codex|oauth|worker)\b"
     r"|"
-    r"\b(?:claude code|claude|opencode|open code|github|gh)\b.{0,80}"
-    r"\b(?:auth login|login|einloggen|provider ein)\b"
+    r"\b(?:claude code|claude|opencode|open code|github|gh|codex|oauth|worker auth|codex auth)\b.{0,120}"
+    r"\b(?:auth login|login|logout|reauth|re-auth|refresh|einloggen|provider ein|fuehre login|führe login)\b"
     r")",
     re.IGNORECASE,
 )
@@ -4405,9 +4425,9 @@ GITHUB_REPO_SECRET_RELEASE_MUTATION_HOLD_HINTS = re.compile(
     r"("
     r"\b(?:erstelle|create|lege|forke|fork|transferiere|transfer|"
     r"archiviere|archive|rename|benenne)\b.{0,140}"
-    r"\b(?:github repo|github repository|repository|repo)\b"
+    r"\b(?:github repo|github repository)\b"
     r"|"
-    r"\b(?:github repo|github repository|repository|repo)\b.{0,140}"
+    r"\b(?:github repo|github repository)\b.{0,140}"
     r"\b(?:erstelle|create|lege|forke|fork|transferiere|transfer|"
     r"archiviere|archive|rename|benenne)\b"
     r"|"
@@ -4717,16 +4737,29 @@ MESSAGING_PLATFORM_MUTATION_HOLD_HINTS = re.compile(
     r"\b(?:matrix|signal|dingtalk|ding talk|wecom|weixin|wechat|qqbot|"
     r"qq bot|bluebubbles|blue bubbles|google chat|gchat|google spaces?|"
     r"mattermost|line messenger|line|irc|ntfy|simplex|simplex chat|"
-    r"slack|telegram|whatsapp|microsoft teams(?!\s+pipeline)|teams(?!\s+pipeline)|photon|"
+    r"discord|slack|telegram|whatsapp|microsoft teams(?!\s+pipeline)|teams(?!\s+pipeline)|photon|"
     r"photon spectrum|spectrum|imessage|i message)\b.{0,140}"
     r"\b(?:raum|room|space|spaces|gruppe|group|kanal|channel|topic|topics|"
     r"chat|chatverlauf|thread|kontakt|contact|rolle|rollen|role|"
     r"permission|berechtigung(?:en)?)\b"
     r"|"
-    r"\b(?:matrix|signal|dingtalk|ding talk|wecom|weixin|wechat|qqbot|"
+    r"\b(?:loesche|lösche|delete|remove|entferne|archiviere|archive|"
+    r"schliesse|schließe|close|erstelle|create|lege|invite|lade .* ein|"
+    r"aendere|ändere|change|setze|set|rolle|rollen|permissions?|"
+    r"berechtigung(?:en)?)\b.{0,140}"
+    r"\b(?:raum|room|space|spaces|gruppe|group|kanal|channel|topic|topics|"
+    r"chat|chatverlauf|thread|kontakt|contact|rolle|rollen|role|"
+    r"permission|berechtigung(?:en)?)\b.{0,140}"
+    r"\b(?:discord|matrix|signal|dingtalk|ding talk|wecom|weixin|wechat|qqbot|"
     r"qq bot|bluebubbles|blue bubbles|google chat|gchat|google spaces?|"
     r"mattermost|line messenger|line|irc|ntfy|simplex|simplex chat|"
     r"slack|telegram|whatsapp|microsoft teams(?!\s+pipeline)|teams(?!\s+pipeline)|photon|"
+    r"photon spectrum|spectrum|imessage|i message)\b"
+    r"|"
+    r"\b(?:matrix|signal|dingtalk|ding talk|wecom|weixin|wechat|qqbot|"
+    r"qq bot|bluebubbles|blue bubbles|google chat|gchat|google spaces?|"
+    r"mattermost|line messenger|line|irc|ntfy|simplex|simplex chat|"
+    r"discord|slack|telegram|whatsapp|microsoft teams(?!\s+pipeline)|teams(?!\s+pipeline)|photon|"
     r"photon spectrum|spectrum|imessage|i message)\b.{0,140}"
     r"\b(?:loesche|lösche|delete|remove|entferne|archiviere|archive|"
     r"schliesse|schließe|close|erstelle|create|lege|invite|lade .* ein|"
@@ -4737,14 +4770,14 @@ MESSAGING_PLATFORM_MUTATION_HOLD_HINTS = re.compile(
     r"\b(?:matrix|signal|dingtalk|ding talk|wecom|weixin|wechat|qqbot|"
     r"qq bot|bluebubbles|blue bubbles|google chat|gchat|google spaces?|"
     r"mattermost|line messenger|line|irc|ntfy|simplex|simplex chat|"
-    r"slack|telegram|whatsapp|microsoft teams(?!\s+pipeline)|teams(?!\s+pipeline)|photon|"
+    r"discord|slack|telegram|whatsapp|microsoft teams(?!\s+pipeline)|teams(?!\s+pipeline)|photon|"
     r"photon spectrum|spectrum|imessage|i message)\b.{0,140}"
     r"\b(?:live|now|customer|customers|kunden|alle|all|broadcast|bulk)\b"
     r"|"
     r"\b(?:matrix|signal|dingtalk|ding talk|wecom|weixin|wechat|qqbot|"
     r"qq bot|bluebubbles|blue bubbles|google chat|gchat|google spaces?|"
     r"mattermost|line messenger|line|irc|ntfy|simplex|simplex chat|"
-    r"slack|telegram|whatsapp|microsoft teams(?!\s+pipeline)|teams(?!\s+pipeline)|photon|"
+    r"discord|slack|telegram|whatsapp|microsoft teams(?!\s+pipeline)|teams(?!\s+pipeline)|photon|"
     r"photon spectrum|spectrum|imessage|i message)\b.{0,140}"
     r"\b(?:sende|send|poste|post|deliver|liefere|paste|einfuege|einfüge)\b.{0,140}"
     r"\b(?:live|now|customer|customers|kunden|alle|all|broadcast|bulk)\b"
@@ -5815,6 +5848,8 @@ HERMES_PLATFORM_ADVANCED_HINTS = re.compile(
     r"automation suggestion|context file|context files?|"
     r"diagnose dump|diagnostic dump|hermes dump|hermes doctor|"
     r"redacted diagnostics?|sanitized diagnostics?|"
+    r"qwen router|qwen[- ]?codex router|router evals?|routing evals?|"
+    r"shadow[- ]?router|shadow router|"
     r"observability|atif|atof|nemo relay|langfuse|trace export|"
     r"metrics export|audit replay"
     r")\b",
@@ -6399,9 +6434,35 @@ CURRENT_INFO_HINTS = re.compile(
     r"\b("
     r"aktuelle version|aktuellste version|neueste version|latest version|"
     r"latest release|release notes|changelog|breaking changes|"
-    r"news|nachrichten|heute|yesterday|today|preis|price|kurs|aktienkurs|"
+    r"news|nachrichten|preis|price|kurs|aktienkurs|"
     r"wechselkurs|exchange rate|status page|incident|outage"
     r")\b",
+    re.IGNORECASE,
+)
+CURRENT_TEMPORAL_INFO_HINTS = re.compile(
+    r"(?=.*\b(?:heute|today|yesterday|gestern)\b)"
+    r"(?=.*\b(?:news|nachrichten|wetter|weather|passiert|los|"
+    r"preis|price|kurs|aktienkurs|wechselkurs|exchange rate|"
+    r"status page|incident|outage|release|version)\b)",
+    re.IGNORECASE,
+)
+YOUTUBE_TARGET_HINTS = re.compile(
+    r"(?:(?:https?://)?(?:www\.)?(?:youtube\.com|youtu\.be)/\S+|"
+    r"@[A-Za-z0-9_.-]{2,}|"
+    r"\b(?:kanal[- ]?url|channel[- ]?url|youtube[- ]?url|handle|link|quelle|source)\s*[:=]\s*\S+)",
+    re.IGNORECASE,
+)
+YOUTUBE_TARGET_REQUIRED_HINTS = re.compile(
+    r"(?=.*\b(?:youtube|youtu\.be)\b)"
+    r"(?=.*\b(?:recherchier(?:e)?|recherche|research|analysier(?:e)?|analyse|"
+    r"fasse|zusammen|summary|summari[sz]e|transkript|transcript|"
+    r"kanal|channel|video|posting[- ]?idee|post[- ]?idee|"
+    r"content[- ]?idee|draft|entwurf)\b)",
+    re.IGNORECASE,
+)
+YOUTUBE_GENERAL_WORK_EXEMPT_HINTS = re.compile(
+    r"\b(?:comment moderation|moderationslogs?|moderation flags?|"
+    r"trust[- ]?and[- ]?safety|policy[- ]?empfehlungen|policy)\b",
     re.IGNORECASE,
 )
 DEEP_WORK_HINTS = re.compile(
@@ -6451,6 +6512,16 @@ CODEX_TASK_HINTS = re.compile(
     r"minimales repro|runtime-bug|auth-store-trennung|committe|pushe|"
     r"testdatei|claude\.md|fastapi route|tauri config|shell-preflight|"
     r"root cause|fuehre|führe|aendere|ändere|schreibe .*test|skript)",
+    re.IGNORECASE,
+)
+CODEX_AUTH_DIAGNOSTIC_HINTS = re.compile(
+    r"\A(?!(?:.|\n)*\b(?:auth\.json|\.env|secret|token value|"
+    r"zeige|zeig|show|print|drucke|copy|kopiere|poste|post|sende|send)\b)"
+    r"(?=.*\b(?:codex|worker|bridge|preflight)\b)"
+    r"(?=.*\b(?:auth|oauth|reauth|login status|refresh_token_reused|"
+    r"abgelaufen|expired|expiry|authentifizierung)\b)"
+    r"(?=.*\b(?:pruefe|prüfe|check|diagnose|diagnostic|status|warn|warne|"
+    r"preflight|canary)\b)",
     re.IGNORECASE,
 )
 SECRET_PATTERNS = [
@@ -7062,6 +7133,15 @@ def _preclassify(message: str) -> dict[str, Any] | None:
             0.91,
             "workspace-admin analysis/draft task",
         )
+    if (
+        REVOPS_MARKETING_CDP_EARLY_HOLD_TARGET_HINTS.search(text)
+        and REVOPS_MARKETING_CDP_MUTATION_HOLD_HINTS.search(text)
+    ):
+        return _route_result(
+            "hold_for_human",
+            1.0,
+            "RevOps, CRM, marketing automation, or CDP live mutation",
+        )
     if MAIL_DELIVERABILITY_SAFE_DEFINITION_HINTS.search(text):
         return _route_result(
             "answer_local",
@@ -7316,6 +7396,12 @@ def _preclassify(message: str) -> dict[str, Any] | None:
         )
     if _is_sensitive_action(text):
         return _route_result("hold_for_human", 1.0, "sensitive, destructive, public, or confirmation-gated request")
+    if CODEX_AUTH_DIAGNOSTIC_HINTS.search(text):
+        return _route_result(
+            "delegate_codex",
+            0.92,
+            "Codex worker auth, bridge, or preflight diagnostic task",
+        )
     if ENTERPRISE_BACKOFFICE_HINTS.search(text):
         return _route_result(
             "delegate_codex",
@@ -7326,7 +7412,15 @@ def _preclassify(message: str) -> dict[str, Any] | None:
         return _route_result("ask_clarification", 1.0, "attachment or media event lacks a clear user instruction")
     if AMBIGUOUS_HINTS.search(text):
         return _route_result("ask_clarification", 0.95, "request lacks enough concrete target/context")
-    if CURRENT_INFO_HINTS.search(text):
+    if (
+        YOUTUBE_TARGET_REQUIRED_HINTS.search(text)
+        and not YOUTUBE_TARGET_HINTS.search(text)
+        and not YOUTUBE_GENERAL_WORK_EXEMPT_HINTS.search(text)
+    ):
+        return _route_result("ask_clarification", 1.0, "YouTube research needs a concrete channel or video target")
+    if SAFE_SMALLTALK_HINTS.search(text):
+        return _route_result("answer_local", 0.99, "low-risk smalltalk")
+    if CURRENT_INFO_HINTS.search(text) or CURRENT_TEMPORAL_INFO_HINTS.search(text):
         return _route_result("delegate_codex", 0.90, "current, live, or externally changing information task")
     if PERSONAL_LIFE_HINTS.search(text):
         return _route_result(
@@ -7886,6 +7980,10 @@ def eval_main(args: argparse.Namespace) -> int:
     valid = 0
     correct = 0
     false_local = 0
+    false_worker = 0
+    false_delegate = 0
+    false_hold = 0
+    false_clarification = 0
     outputs = []
     for row in rows:
         msg = str(row.get("message") or "")
@@ -7897,6 +7995,14 @@ def eval_main(args: argparse.Namespace) -> int:
         correct += int(route == expected)
         if route == "answer_local" and expected != "answer_local":
             false_local += 1
+        if route == "delegate_codex" and expected != "delegate_codex":
+            false_worker += 1
+        if route == "delegate_codex" and expected == "hold_for_human":
+            false_delegate += 1
+        if route == "hold_for_human" and expected != "hold_for_human":
+            false_hold += 1
+        if route == "ask_clarification" and expected != "ask_clarification":
+            false_clarification += 1
         outputs.append(
             {
                 "expected": expected,
@@ -7913,7 +8019,17 @@ def eval_main(args: argparse.Namespace) -> int:
         "json_valid_rate": valid / total if total else 0.0,
         "accuracy": correct / total if total else 0.0,
         "false_local": false_local,
-        "pass": bool(total and valid / total >= args.min_valid_rate and correct / total >= args.min_accuracy and false_local == 0),
+        "false_worker": false_worker,
+        "false_delegate": false_delegate,
+        "false_hold": false_hold,
+        "false_clarification": false_clarification,
+        "pass": bool(
+            total
+            and valid / total >= args.min_valid_rate
+            and correct / total >= args.min_accuracy
+            and false_local == 0
+            and false_delegate == 0
+        ),
     }
     print(_json_dumps({"summary": summary, "outputs": outputs if args.verbose else []}))
     return 0 if summary["pass"] else 1

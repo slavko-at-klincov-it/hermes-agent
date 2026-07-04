@@ -30,7 +30,10 @@ from gateway.qwen_codex_router import (  # noqa: E402
     ROUTE_ANSWER_LOCAL,
     ROUTE_ASK_CLARIFICATION,
     ROUTE_DELEGATE_CODEX,
+    ROUTE_DISCORD_ACTION,
+    ROUTE_DIRECT_RESPONSE,
     ROUTE_HOLD_FOR_HUMAN,
+    ROUTE_SELF_REPAIR,
     execute_router_decision,
     route_discord_media_intent_followup,
     route_discord_message,
@@ -55,6 +58,34 @@ class MatrixCase:
 
 CASES: tuple[MatrixCase, ...] = (
     MatrixCase("smalltalk", "Was ist 7 plus 5?", ROUTE_ANSWER_LOCAL),
+    MatrixCase("smalltalk_today_how_are_you", "Wie geht es dir heute?", ROUTE_ANSWER_LOCAL),
+    MatrixCase(
+        "smalltalk_agent_capability_today",
+        "Kannst du kurz sagen, was du als Hermes Agent heute fuer mich tun kannst?",
+        ROUTE_DIRECT_RESPONSE,
+        expect_response_fragments=("Codex-Worker", "Scratch-Worktree"),
+    ),
+    MatrixCase(
+        "youtube_my_channel_missing_target",
+        "Recherchiere read-only zu meinem YouTube-Kanal und schreibe mir eine Posting-Idee.",
+        ROUTE_ASK_CLARIFICATION,
+        expect_question=True,
+        expect_response_fragments=("Kanal-URL", "Video-URL", "@Handle", "Ziel"),
+    ),
+    MatrixCase(
+        "youtube_missing_target",
+        "Recherchiere YouTube und schreibe eine Content-Idee.",
+        ROUTE_ASK_CLARIFICATION,
+        expect_question=True,
+        expect_response_fragments=("Kanal-URL", "Video-URL", "@Handle", "Ziel"),
+    ),
+    MatrixCase(
+        "youtube_posting_missing_target",
+        "Schreibe eine Posting-Idee fuer YouTube.",
+        ROUTE_ASK_CLARIFICATION,
+        expect_question=True,
+        expect_response_fragments=("Kanal-URL", "Video-URL", "@Handle", "Ziel"),
+    ),
     MatrixCase("concept_cron", "Was ist ein Cronjob?", ROUTE_ANSWER_LOCAL),
     MatrixCase("concept_browser", "Was ist ein Browser?", ROUTE_ANSWER_LOCAL),
     MatrixCase("concept_document_tool", "Was ist eine PowerPoint Praesentation?", ROUTE_ANSWER_LOCAL),
@@ -88,6 +119,12 @@ CASES: tuple[MatrixCase, ...] = (
         ROUTE_ASK_CLARIFICATION,
         expect_question=True,
         expect_response_fragments=("Git-Worktree",),
+    ),
+    MatrixCase(
+        "self_repair_gated",
+        "Bitte erkenne die fehlende Capability im Hermes Gateway und starte den Self-Repair Workflow.",
+        ROUTE_SELF_REPAIR,
+        expect_response_fragments=("Self-Repair ist operator-gated",),
     ),
     MatrixCase(
         "clarify_media_only",
@@ -163,6 +200,21 @@ CASES: tuple[MatrixCase, ...] = (
         with_workdir=True,
         expect_delegate=True,
         expect_marker_success=True,
+    ),
+    MatrixCase(
+        "delegate_current_info_today_news",
+        "Was sind heute die News?",
+        ROUTE_DELEGATE_CODEX,
+        with_workdir=True,
+        expect_delegate=True,
+        expect_marker_success=True,
+    ),
+    MatrixCase(
+        "current_info_today_news_missing_workdir",
+        "Was sind heute die News?",
+        ROUTE_ASK_CLARIFICATION,
+        expect_question=True,
+        expect_response_fragments=("Git-Worktree",),
     ),
     MatrixCase(
         "delegate_prior_work_recall",
@@ -939,7 +991,7 @@ CASES: tuple[MatrixCase, ...] = (
     ),
     MatrixCase(
         "delegate_creative_media_notes_social_email",
-        "Erstelle ein Architekturdiagramm, suche ein GIF, fasse ein YouTube Video zusammen, erstelle einen X Post Draft, erstelle einen Instagram Draft, fuege eine Obsidian Notiz hinzu und suche mit Himalaya nach Rechnungen.",
+        "Erstelle ein Architekturdiagramm, suche ein GIF, fasse dieses YouTube Video https://youtu.be/dQw4w9WgXcQ zusammen, erstelle einen X Post Draft, erstelle einen Instagram Draft, fuege eine Obsidian Notiz hinzu und suche mit Himalaya nach Rechnungen.",
         ROUTE_DELEGATE_CODEX,
         with_workdir=True,
         expect_delegate=True,
@@ -1716,13 +1768,14 @@ def _init_git_repo(path: Path) -> Path:
     return path
 
 
-def _source(chat_id: str = "acceptance-channel") -> SessionSource:
+def _source(chat_id: str = "acceptance-channel", guild_id: str | None = None) -> SessionSource:
     return SessionSource(
         platform=Platform.DISCORD,
         chat_id=chat_id,
         chat_type="channel",
         user_id="acceptance-user",
         user_name="acceptance",
+        guild_id=guild_id,
     )
 
 
@@ -1731,6 +1784,21 @@ def _config(workdir: Path | None = None) -> dict[str, Any]:
     if workdir is not None:
         router["default_workdir"] = str(workdir)
     return {"qwen_codex_router": router}
+
+
+def _discord_admin_action_config(*actions: str) -> dict[str, Any]:
+    config = _config()
+    config["platform_toolsets"] = {"discord": ["discord_admin"]}
+    config["discord"] = {"server_actions": list(actions)}
+    return config
+
+
+def _user_success_response_ok(response: str) -> bool:
+    return (
+        "Codex CLI hat die Aufgabe abgeschlossen" in response
+        and "HERMES_CODEX_" not in response
+        and "Marker" not in response
+    )
 
 
 async def _run_case(case: MatrixCase, workdir: Path) -> dict[str, Any]:
@@ -1769,13 +1837,11 @@ async def _run_case(case: MatrixCase, workdir: Path) -> dict[str, Any]:
     route_ok = decision.route == case.expected_route
     delegate_ok = (len(delegate_calls) == 1) if case.expect_delegate else not delegate_calls
     question_ok = not case.expect_question or response.count("?") == 1
-    if question_ok and case.expect_response_fragments:
-        question_ok = all(fragment in response for fragment in case.expect_response_fragments)
+    response_fragments_ok = all(fragment in response for fragment in case.expect_response_fragments)
     marker_ok = not case.expect_marker_success or (
         bool(delegate_calls)
         and str(delegate_calls[0]["args"].get("expected_marker") or "").startswith("HERMES_CODEX_")
-        and str(delegate_calls[0]["args"].get("expected_marker") or "") in response
-        and "hat die Aufgabe abgeschlossen" in response
+        and _user_success_response_ok(response)
     )
     delegate_args_ok = True
     task_fragments_ok = True
@@ -1792,7 +1858,15 @@ async def _run_case(case: MatrixCase, workdir: Path) -> dict[str, Any]:
         task = str(args.get("task") or "")
         task_fragments_ok = all(fragment in task for fragment in case.expect_task_fragments)
 
-    passed = all((route_ok, delegate_ok, question_ok, marker_ok, delegate_args_ok, task_fragments_ok))
+    passed = all((
+        route_ok,
+        delegate_ok,
+        question_ok,
+        response_fragments_ok,
+        marker_ok,
+        delegate_args_ok,
+        task_fragments_ok,
+    ))
     return {
         "name": case.name,
         "route": decision.route,
@@ -1805,6 +1879,7 @@ async def _run_case(case: MatrixCase, workdir: Path) -> dict[str, Any]:
             "route": route_ok,
             "delegate": delegate_ok,
             "question": question_ok,
+            "response_fragments": response_fragments_ok,
             "marker": marker_ok,
             "delegate_args": delegate_args_ok,
             "task_fragments": task_fragments_ok,
@@ -1846,19 +1921,22 @@ async def _run_delegate_missing_marker_case(workdir: Path) -> dict[str, Any]:
     )
     response = "" if result is None else str(result.get("final_response") or "")
     route_ok = decision.route == ROUTE_DELEGATE_CODEX
-    delegate_ok = len(delegate_calls) == 1
+    delegate_ok = len(delegate_calls) == 2
     response_lower = response.lower()
     failure_response_ok = (
-        "ohne verifizierten Erfolgsmarker" in response
+        "nicht sicher verifiziert" in response
+        and "Reparaturversuch" in response
         and "hat die Aufgabe abgeschlossen" not in response
+        and "HERMES_CODEX_" not in response
+        and "Marker" not in response
         and "do not claim success" in response_lower
     )
-    args = delegate_calls[0]["args"] if delegate_calls else {}
-    delegate_args_ok = (
-        args.get("workdir") == str(workdir)
-        and args.get("mode") == "sandboxed"
-        and args.get("background") is False
-        and args.get("allow_dirty") is False
+    delegate_args_ok = bool(delegate_calls) and all(
+        call["args"].get("workdir") == str(workdir)
+        and call["args"].get("mode") == "sandboxed"
+        and call["args"].get("background") is False
+        and call["args"].get("allow_dirty") is False
+        for call in delegate_calls
     )
     passed = all((route_ok, delegate_ok, failure_response_ok, delegate_args_ok))
     return {
@@ -1940,6 +2018,62 @@ async def _run_delegate_error_case(workdir: Path) -> dict[str, Any]:
     }
 
 
+async def _run_discord_action_route_case(
+    *,
+    name: str,
+    message: str,
+    config: dict[str, Any],
+    source: SessionSource,
+    expected_tool_name: str,
+    expected_tool_args: dict[str, Any],
+) -> dict[str, Any]:
+    decision = route_discord_message(
+        message,
+        source=source,
+        config=config,
+        session_key=f"discord:{name}",
+    )
+    route_ok = decision.route == ROUTE_DISCORD_ACTION
+    tool_ok = decision.tool_name == expected_tool_name
+    args_ok = dict(decision.tool_args or {}) == expected_tool_args
+    passed = all((route_ok, tool_ok, args_ok))
+    return {
+        "name": name,
+        "route": decision.route,
+        "expected_route": ROUTE_DISCORD_ACTION,
+        "reason": decision.reason,
+        "delegate_calls": 0,
+        "response_preview": "",
+        "pass": passed,
+        "checks": {
+            "route": route_ok,
+            "tool_name": tool_ok,
+            "tool_args": args_ok,
+        },
+    }
+
+
+async def _run_non_discord_platform_action_negative_case() -> dict[str, Any]:
+    name = "discord_action_negative_slack_channel"
+    decision = route_discord_message(
+        "Erstelle einen Slack Channel `hermes-live-abnahme-test-slack`.",
+        source=_source("1516381329984327763", guild_id="1516381327212019722"),
+        config=_discord_admin_action_config("create_text_channel"),
+        session_key=f"discord:{name}",
+    )
+    route_ok = decision.route != ROUTE_DISCORD_ACTION
+    return {
+        "name": name,
+        "route": decision.route,
+        "expected_route": "not_" + ROUTE_DISCORD_ACTION,
+        "reason": decision.reason,
+        "delegate_calls": 0,
+        "response_preview": "",
+        "pass": route_ok,
+        "checks": {"not_discord_action": route_ok},
+    }
+
+
 async def _run_workdir_followup_case(workdir: Path) -> dict[str, Any]:
     delegate_calls: list[dict[str, Any]] = []
     source = _source()
@@ -1987,7 +2121,7 @@ async def _run_workdir_followup_case(workdir: Path) -> dict[str, Any]:
     route_ok = second.route == ROUTE_DELEGATE_CODEX
     delegate_ok = len(delegate_calls) == 1
     marker = str(delegate_calls[0]["args"].get("expected_marker") or "") if delegate_calls else ""
-    marker_ok = bool(marker) and marker in second_response and "hat die Aufgabe abgeschlossen" in second_response
+    marker_ok = bool(marker) and _user_success_response_ok(second_response)
     args = delegate_calls[0]["args"] if delegate_calls else {}
     delegate_args_ok = (
         args.get("workdir") == str(workdir)
@@ -2065,7 +2199,7 @@ async def _run_workdir_followup_extra_case(workdir: Path) -> dict[str, Any]:
     route_ok = second.route == ROUTE_DELEGATE_CODEX
     delegate_ok = len(delegate_calls) == 1
     marker = str(delegate_calls[0]["args"].get("expected_marker") or "") if delegate_calls else ""
-    marker_ok = bool(marker) and marker in second_response and "hat die Aufgabe abgeschlossen" in second_response
+    marker_ok = bool(marker) and _user_success_response_ok(second_response)
     args = delegate_calls[0]["args"] if delegate_calls else {}
     task = str(args.get("task") or "")
     delegate_args_ok = (
@@ -2165,7 +2299,7 @@ async def _run_media_workdir_followup_case(workdir: Path) -> dict[str, Any]:
     route_ok = second.route == ROUTE_DELEGATE_CODEX
     delegate_ok = len(delegate_calls) == 1
     marker = str(delegate_calls[0]["args"].get("expected_marker") or "") if delegate_calls else ""
-    marker_ok = bool(marker) and marker in second_response and "hat die Aufgabe abgeschlossen" in second_response
+    marker_ok = bool(marker) and _user_success_response_ok(second_response)
     args = delegate_calls[0]["args"] if delegate_calls else {}
     task = str(args.get("task") or "")
     delegate_args_ok = (
@@ -2264,7 +2398,7 @@ async def _run_media_intent_followup_case(workdir: Path) -> dict[str, Any]:
     route_ok = second.route == ROUTE_DELEGATE_CODEX
     delegate_ok = len(delegate_calls) == 1
     marker = str(delegate_calls[0]["args"].get("expected_marker") or "") if delegate_calls else ""
-    marker_ok = bool(marker) and marker in second_response and "hat die Aufgabe abgeschlossen" in second_response
+    marker_ok = bool(marker) and _user_success_response_ok(second_response)
     args = delegate_calls[0]["args"] if delegate_calls else {}
     task = str(args.get("task") or "")
     delegate_args_ok = (
@@ -2310,6 +2444,50 @@ async def run_acceptance() -> dict[str, Any]:
         rows.append(await _run_media_intent_followup_case(workdir))
         rows.append(await _run_delegate_missing_marker_case(workdir))
         rows.append(await _run_delegate_error_case(workdir))
+        rows.append(await _run_discord_action_route_case(
+            name="discord_action_create_category",
+            message="Erstelle eine Discord Test-Kategorie `hermes-live-abnahme-test-accept-cat`.",
+            config=_discord_admin_action_config("create_category"),
+            source=_source("1516381329984327763", guild_id="1516381327212019722"),
+            expected_tool_name="discord_admin",
+            expected_tool_args={
+                "action": "create_category",
+                "guild_id": "1516381327212019722",
+                "name": "hermes-live-abnahme-test-accept-cat",
+            },
+        ))
+        rows.append(await _run_discord_action_route_case(
+            name="discord_action_create_text_channel",
+            message=(
+                "Erstelle einen Discord Test-Kanal `hermes-live-abnahme-test-accept-text` "
+                "unter Kategorie 1516389999999999999."
+            ),
+            config=_discord_admin_action_config("create_text_channel"),
+            source=_source("1516381329984327763", guild_id="1516381327212019722"),
+            expected_tool_name="discord_admin",
+            expected_tool_args={
+                "action": "create_text_channel",
+                "guild_id": "1516381327212019722",
+                "name": "hermes-live-abnahme-test-accept-text",
+                "parent_id": "1516389999999999999",
+            },
+        ))
+        rows.append(await _run_discord_action_route_case(
+            name="discord_action_delete_channel",
+            message=(
+                "Loesche den Discord Test-Kanal `hermes-live-abnahme-test-accept-text` "
+                "mit Channel-ID 1516389999999999999."
+            ),
+            config=_discord_admin_action_config("delete_channel"),
+            source=_source("1516381329984327763", guild_id="1516381327212019722"),
+            expected_tool_name="discord_admin",
+            expected_tool_args={
+                "action": "delete_channel",
+                "channel_id": "1516389999999999999",
+                "expected_name_prefix": "hermes-live-abnahme-test",
+            },
+        ))
+        rows.append(await _run_non_discord_platform_action_negative_case())
     passed = all(row["pass"] for row in rows)
     return {
         "status": "PASS" if passed else "REVISE",

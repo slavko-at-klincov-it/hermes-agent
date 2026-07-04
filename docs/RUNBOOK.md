@@ -1,5 +1,34 @@
 # HermesAgent Runbook
 
+## Current Target
+
+The active target is the Discord Codex Orchestrator clean-start:
+Discord intake -> deterministic `codex_orchestrator` -> `codex_delegate` ->
+local Codex Bridge -> standalone Codex CLI. Qwen is not in the Discord critical
+path, and `qwen_codex_router.enabled` must stay `false`.
+
+Solo-Operator OS V1 is a Single-Gateway-Bot system: one real Hermes Gateway
+Discord bot, internal Hermes/Codex specialist profiles, and `/agent ...`
+aliases. The previous 15 visible sidecar bots, their dedicated tokens,
+`sidecar-readiness`, visible dispatch, and
+`launchd/ai.hermes.discord-agent-members.plist` are archived legacy diagnostics
+and must not block V1. The checked-in sidecar LaunchAgent is disabled. Do not
+delete Discord Developer Apps without separate approval.
+
+Binding details and completion gates live in
+[DISCORD_CODEX_ORCHESTRATOR.md](/Users/slavkoklincov/Code/HermesAgent/docs/DISCORD_CODEX_ORCHESTRATOR.md).
+
+Clean-start verification:
+
+```sh
+python3 /Users/slavkoklincov/Code/HermesAgent/scripts/discord_codex_acceptance.py --json
+python3 /Users/slavkoklincov/Code/HermesAgent/scripts/codex_orchestrator_eval.py --json
+python3 /Users/slavkoklincov/Code/HermesAgent/scripts/discord_codex_live_preflight.py --channel-id 1519265058272575649 --check-codex-bridge-health --json
+python3 /Users/slavkoklincov/Code/HermesAgent/scripts/discord_codex_single_gateway_smoke.py --sender safari --json
+python3 /Users/slavkoklincov/Code/HermesAgent/scripts/discord_codex_worker_smoke.py --channel-id 1519265058272575649 --timeout 180 --json
+python3 /Users/slavkoklincov/Code/HermesAgent/scripts/hermes_discord_setup_audit.py --json
+```
+
 ## Start Or Restart Gateway
 
 ```sh
@@ -26,15 +55,1597 @@ CODEX_HOME=/Users/slavkoklincov/Code/HermesAgent/runtime/codex-hermes-discord \
   codex exec --json --sandbox read-only "Return CODEX_HERMES_SMOKE_OK"
 ```
 
-Hermes itself must stay on `provider=custom`,
-`model=qwen3.5:4b-mlx`, and `model.openai_runtime=auto`.
+This only proves direct Codex CLI availability. The production worker path must
+also pass `discord_codex_worker_smoke.py`, which drives the real
+orchestrator-to-bridge path.
+
+## Hermes Runtime Overlay
+
+Selected live Hermes runtime components run from ignored runtime files such as:
+
+```sh
+/Users/slavkoklincov/Code/HermesAgent/runtime/hermes/hermes-agent/tools/codex_bridge_gateway.py
+/Users/slavkoklincov/Code/HermesAgent/runtime/hermes/hermes-agent/gateway/codex_orchestrator.py
+/Users/slavkoklincov/Code/HermesAgent/runtime/hermes/hermes-agent/gateway/run.py
+```
+
+That runtime tree is intentionally ignored by the main repo. The durable source
+of truth is under:
+
+```sh
+/Users/slavkoklincov/Code/HermesAgent/overlays/hermes-agent/
+```
+
+Check for runtime drift before live smokes:
+
+```sh
+python3 /Users/slavkoklincov/Code/HermesAgent/scripts/apply_codex_bridge_overlay.py --check
+```
+
+Apply the tracked overlay after an update or reinstall, then restart the
+affected services:
+
+```sh
+python3 /Users/slavkoklincov/Code/HermesAgent/scripts/apply_codex_bridge_overlay.py --apply
+launchctl kickstart -k gui/501/ai.hermes.codex-bridge
+launchctl kickstart -k gui/501/ai.hermes.gateway
+```
+
+Strict live preflight checks `codex_bridge.source_of_truth`; it must pass before
+the Bridge health check is trusted as durable.
+
+For a single local gate covering the Hermes Agent Members V2 target state, run:
+
+```sh
+python3 /Users/slavkoklincov/Code/HermesAgent/scripts/hermes_agent_goal_audit.py \
+  --live-preflight \
+  --channel-id 1519265058272575649 \
+  --json
+```
+
+This audit verifies the durable source files exist and are not ignored, the
+agent-member manifest declares the specialist roster, the Solo-Operator
+workbench exists and is mapped through `codex_orchestrator.project_workdirs`,
+generated Hermes profiles are installed, the single-Gateway-bot fallback
+preflight passes, runtime overlays match, the Gateway LaunchAgent waits long
+enough for Codex Bridge foreground tasks, and the no-secret live preflight
+passes. It reads no auth
+files, no env secret files, and no Discord bot tokens. Add
+`--require-git-tracked` when using it as a clean-checkout/commit-readiness gate.
+Omitting `--channel-id` uses the Social Media `#allgemein` channel
+`1519265058272575649`; repeat `--channel-id` to audit more mapped Discord
+channels in the same run. The live preflight child gate must report a clean
+`secret_policy`; missing policy, `auth_files_read`, `env_files_read`, or
+`token_printed` fails the audit.
+
+For a sequenced full local/live setup audit that avoids parallel Codex worker
+auth probes, use:
+
+```sh
+python3 /Users/slavkoklincov/Code/HermesAgent/scripts/hermes_discord_setup_audit.py --json
+```
+
+Default order is: no-live `hermes_agent_goal_audit`, no-auth live preflight for
+Social Media `#allgemein`, exactly one `codex_worker_auth_canary`, offline
+Discord-Codex acceptance, deterministic `codex_orchestrator` eval, and overlay check. It
+does not send Discord smoke messages unless requested. To run the documented
+worker smoke matrix after those gates, add `--all-worker-smokes`; to include the
+reversible server-structure smoke at the end, add `--include-action-smoke`.
+In the default `auth-mode=canary`, the action smoke passes
+`--skip-codex-auth-probe` to its internal preflights because the single auth
+gate already ran.
+Worker smokes fail closed when the mapped Git worktree is dirty. During an
+intentional setup-hardening run on an already dirty disposable/baseline
+worktree, pass `--allow-dirty-baseline` explicitly; do not use that flag for
+customer acceptance on a clean release candidate.
+The sequenced audit removes exact generated `hermes-codex-smoke-*.txt` marker
+files after each worker gate so the final action-smoke preflight can still be
+strict. Pass `--keep-worker-artifacts` only when preserving marker files for
+debugging a failed live run.
+Use `--auth-mode goal-live` only when the goal audit should be the single owner
+of Codex auth probing.
+
+## Codex Worker Reauth
+
+The Discord worker uses a dedicated Codex CLI profile:
+
+```sh
+/Users/slavkoklincov/Code/HermesAgent/runtime/codex-hermes-discord
+```
+
+Do not copy `auth.json` from another Codex profile into this directory. ChatGPT
+OAuth refresh tokens rotate; copied or concurrently reused tokens can fail with
+`refresh_token_reused` even when `codex login status` still says logged in.
+The Codex Bridge protects this profile with a non-blocking process lock plus
+`$CODEX_HOME/.hermes-codex-worker.lock`. A second foreground worker request must
+fail fast as "busy" instead of waiting behind a long Codex run and executing
+after the caller has timed out. Bridge V1 does not accept `background=true` for
+this shared profile.
+
+Before reauth, pause worker traffic so no Bridge task refreshes the same token
+while the operator logs in:
+
+```sh
+launchctl bootout gui/501/ai.hermes.gateway || true
+launchctl bootout gui/501/ai.hermes.codex-bridge || true
+```
+
+Then clear and recreate only the dedicated worker login:
+
+```sh
+CODEX_HOME=/Users/slavkoklincov/Code/HermesAgent/runtime/codex-hermes-discord codex logout
+CODEX_HOME=/Users/slavkoklincov/Code/HermesAgent/runtime/codex-hermes-discord codex login
+```
+
+Restart the services and verify that the loaded Bridge build serializes
+foreground Codex tasks:
+
+```sh
+launchctl bootstrap gui/501 /Users/slavkoklincov/Library/LaunchAgents/ai.hermes.codex-bridge.plist
+launchctl bootstrap gui/501 /Users/slavkoklincov/Library/LaunchAgents/ai.hermes.gateway.plist
+
+python3 /Users/slavkoklincov/Code/HermesAgent/scripts/discord_codex_live_preflight.py \
+  --check-codex-bridge-health \
+  --channel-id 1519265058272575649 \
+  --json
+```
+
+PASS requires `codex_bridge.serialization` and `codex.auth` to pass. If
+`codex.auth` is blocked, do not read or print auth files; repeat the logout/login
+flow above. Manual `codex exec` tests with this `CODEX_HOME` should not run while
+Discord worker traffic is active.
+
+Auth canary status snapshot:
+
+```sh
+python3 /Users/slavkoklincov/Code/HermesAgent/scripts/codex_worker_auth_canary.py --json
+```
+
+The canary writes a no-secret status file to
+`runtime/state/hermes-codex-bridge/codex-auth-canary.json` with mode `600`.
+It reuses the preflight worker lock, so a busy worker is reported as blocked
+instead of running a parallel auth probe.
+
+## Codex Multi-Worker Lanes
+
+Current production mode is intentionally single-lane:
+
+```text
+Gateway -> Codex Bridge :8765 -> CODEX_HOME runtime/codex-hermes-discord
+```
+
+That means a second foreground Codex task receives "busy". This is correct for
+one shared OAuth profile and prevents refresh-token races.
+
+Future parallel mode must use a pool gateway plus separate worker lanes:
+
+```text
+Gateway -> Codex Bridge Pool :8765
+        -> lane-1 Bridge :8766 -> CODEX_HOME runtime/codex-hermes-discord-lane-1
+        -> lane-2 Bridge :8767 -> CODEX_HOME runtime/codex-hermes-discord-lane-2
+```
+
+Each lane must be logged in directly with its own `CODEX_HOME`; do not copy
+`auth.json` between lanes. The pool gateway source is
+`scripts/codex_bridge_pool_gateway.py`. It is not enabled in the current live
+LaunchAgent setup yet; enabling it requires new lane LaunchAgents, one fresh
+`codex login` per lane, and a strict preflight/live-smoke pass before treating
+parallel worker traffic as production-ready.
+
+## Discord Agent Members
+
+Discord's right-hand member list can only show real Discord users or bot users.
+Hermes cannot turn an internal skill name into a separate visible member without
+a separate Discord application/bot identity for that member.
+
+The desired visible roster lives in:
+
+```sh
+/Users/slavkoklincov/Code/HermesAgent/config/hermes-discord-agent-members.json
+```
+
+The durable Hermes profile/skill contracts are generated from that manifest.
+This recreates profile directories under `runtime/hermes/profiles/` and copies
+the selected bundled Hermes skills into each profile:
+
+```sh
+python3 /Users/slavkoklincov/Code/HermesAgent/scripts/hermes_agent_factory.py apply --json
+python3 /Users/slavkoklincov/Code/HermesAgent/scripts/hermes_agent_factory.py preflight --require-profiles --json
+```
+
+The generated profiles are runtime state; the durable source of truth is the
+tracked manifest plus `scripts/hermes_agent_factory.py`. Re-run `apply` after a
+Hermes reinstall or runtime refresh before testing agent routing.
+
+Solo-Operator OS V1 profiles extend this roster with:
+
+```text
+capture   -> knowledge capture and Markdown workbench curation
+local-ai  -> local-AI, LLM serving, RAG, model, and eval research
+content   -> social, short-video, repurposing, newsletter, podcast, and source-backed content drafts
+support   -> customer-safe support triage and reply drafts
+
+marketing-team      -> coordinated team-run packages across strategy, audience, campaign, editorial calendar, brand voice, content, short-video, repurposing, distribution, podcast, newsletter, analytics, experiment, customer insights, SEO, ads, email, community/PR, RevOps, handoff, and review
+marketing-strategy  -> positioning, offers, content pillars, campaign thesis
+audience-research   -> ICP/persona, objections, voice-of-customer patterns
+campaign-planner    -> campaign plans, editorial cadence, launch checklists
+copywriter          -> post, landing-page, newsletter, and ad copy drafts
+social-distribution -> channel adaptation, scheduling drafts, repurposing
+podcast-producer    -> Toilet Talk episode packs and clip plans
+newsletter-editor   -> issue drafts, source-backed curation, subject lines
+growth-analytics    -> read-only funnel, consent, attribution, and KPI analysis
+customer-insights   -> customer notes, pains, FAQ and insight briefs
+seo-content         -> SEO briefs, keyword clusters, CMS draft plans
+ads-planner         -> ad-campaign drafts without launch or budget mutation
+email-lifecycle     -> deliverability checks and lifecycle/email-flow drafts
+community-pr        -> community, partner, and PR draft plans
+revops-automation   -> CRM/marketing-automation workflow drafts
+```
+
+Use these through the existing fallback surface, for example:
+
+```sh
+/agent capture save this note to kb hermes-operator: <note>
+/agent local-ai research latest vLLM/Ollama changes for local-ai hermes-operator
+/agent content create a LinkedIn draft pack for content hermes-operator
+/agent support summarize this ticket and draft a reply for support hermes-operator
+/agent marketing-team erstelle einen Campaign Sprint Draft fuer marketing-team
+/agent audience-research analysiere Zielgruppe und Einwaende
+/agent seo-content erstelle einen SEO Brief fuer lokale KI Beratung
+/agent podcast-producer erstelle ein Toilet Talk Episode Pack
+```
+
+The operator workbench is
+`/Users/slavkoklincov/Code/HermesOperatorWorkbench`. Keep it as the mutable
+Markdown workspace for `inbox/`, `kb/`, `research/briefs/`, `content/`,
+`support/drafts/`, `marketing/`, and `ops/reports/`. Do not use the HermesAgent
+repo itself as the knowledge store. All generated artifacts need frontmatter
+with `type`, `date`, `sources`, `tags`, and `status`, plus the standard body
+sections `Summary`, `Source Notes`, `Decisions`, `Open Questions`, and
+`Follow-ups`. Validate the workbench before claiming a local PASS:
+
+```sh
+python3 /Users/slavkoklincov/Code/HermesAgent/scripts/operator_workbench_validate.py --json
+```
+
+The live Gateway also enables post-delegate Workbench validation. For
+`/Users/slavkoklincov/Code/HermesOperatorWorkbench`, a Codex success marker is
+held unless at least one changed Markdown artifact is registered and the
+Workbench validator reports `PASS`.
+
+Capture a source-backed operator note:
+
+```sh
+python3 /Users/slavkoklincov/Code/HermesAgent/scripts/operator_workbench_capture.py \
+  --workbench /Users/slavkoklincov/Code/HermesOperatorWorkbench \
+  --artifact-type research-brief \
+  --title "vLLM serving notes" \
+  --summary "Draft source-backed note for local-AI content and KB use." \
+  --source "https://example.com/source" \
+  --tag local-ai \
+  --json
+```
+
+For current/latest research briefs, at least one URL source is required. The
+helper writes only validated Markdown artifacts and rejects token-like values or
+protected auth/raw-data paths.
+
+Build a current Local-AI research brief:
+
+```sh
+python3 /Users/slavkoklincov/Code/HermesAgent/scripts/operator_local_ai_research_brief.py \
+  --workbench /Users/slavkoklincov/Code/HermesOperatorWorkbench \
+  --topic "latest vLLM and Ollama serving changes" \
+  --source "https://example.com/current-source" \
+  --json
+```
+
+This writes one `research-brief` under `research/briefs/`. The helper requires
+at least one URL source and keeps model install, service exposure, connector
+auth, customer-system mutation, env/auth reads, and public/customer advice
+behind approval gates.
+
+Build one individual marketing specialist draft:
+
+```sh
+python3 /Users/slavkoklincov/Code/HermesAgent/scripts/operator_marketing_specialist_draft.py \
+  --workbench /Users/slavkoklincov/Code/HermesOperatorWorkbench \
+  --profile seo-content \
+  --brief "SEO brief for local AI consulting" \
+  --source "https://example.com/source" \
+  --json
+```
+
+Supported profiles are `marketing-strategy`, `audience-research`,
+`campaign-planner`, `copywriter`, `social-distribution`, `podcast-producer`,
+`newsletter-editor`, `growth-analytics`, `customer-insights`, `seo-content`,
+`ads-planner`, `email-lifecycle`, `community-pr`, and `revops-automation`.
+Each profile maps to one validated artifact type. The helper keeps publish,
+schedule, send, export, connector auth, ad launch/budget mutation, CRM workflow
+activation, auth/env reads, and raw customer data blocked.
+
+For a messy solo-operator day with at least one safe URL source, build the
+Workday draft pack first:
+
+```sh
+python3 /Users/slavkoklincov/Code/HermesAgent/scripts/operator_solo_operator_workday.py \
+  --workbench /Users/slavkoklincov/Code/HermesOperatorWorkbench \
+  --brief "Ich brauche Hilfe: LinkedIn, Toilet Talk, aktuelle Local-AI News und eine Kundenfrage" \
+  --source "https://example.com/source" \
+  --json
+```
+
+This writes source-backed research, campaign sprint, content, support where
+needed, daily brief, and a final draft `ops-report`. It holds publish, send,
+schedule, export, auth, connector, CRM, ads, install, expose, and budget actions.
+
+For the full local draft-only deterministic marketing workflow:
+
+```sh
+python3 /Users/slavkoklincov/Code/HermesAgent/scripts/operator_marketing_agentic_cycle.py \
+  --workbench /Users/slavkoklincov/Code/HermesOperatorWorkbench \
+  --brief "Ich brauche Hilfe: LinkedIn, Toilet Talk, aktuelle Local-AI News und eine Kundenfrage" \
+  --source "https://example.com/source" \
+  --json
+```
+
+This runs Mission Control, the source-backed Workday pack, feedback iteration,
+human approval pack, status review, and a final cycle `ops-report`. It is a
+deterministic local operator workflow, not autonomous live marketing execution
+or proof that an Agentic-AI method/Hermes agents ran. Even when this command
+returns `status=PASS`, JSON, CLI, and the written `ops-report` must keep
+`claim_boundary.complete_agentic_marketing_team=BLOCKED`,
+`agentic_ai_method_proven=false`, `hermes_agents_executed=false`, and
+`agentic_loop_complete=false`.
+
+For a queue-only Mission-Control report:
+
+```sh
+python3 /Users/slavkoklincov/Code/HermesAgent/scripts/operator_solo_operator_mission_control.py \
+  --workbench /Users/slavkoklincov/Code/HermesOperatorWorkbench \
+  --brief "Ich brauche Hilfe: LinkedIn, Toilet Talk, aktuelle Local-AI News und eine Kundenfrage" \
+  --write-report \
+  --json
+```
+
+This writes a draft `ops-report` with a prioritized queue across capture,
+Local-AI research, marketing-team sprint, content, support, daily/status, and
+approval gates. It holds publish, send, schedule, export, auth, connector, CRM,
+ads, install, expose, and budget actions.
+
+For a repeatable coordinated marketing-team run, scaffold the full draft package
+first:
+
+```sh
+python3 /Users/slavkoklincov/Code/HermesAgent/scripts/operator_marketing_team_run.py \
+  --workbench /Users/slavkoklincov/Code/HermesOperatorWorkbench \
+  --brief "Campaign sprint for local AI consulting" \
+  --require-sources \
+  --source "https://example.com/source" \
+  --slug local-ai-consulting \
+  --json
+```
+
+This writes the campaign sprint plus strategy, audience, campaign, editorial
+calendar, brand voice, social draft, short-video, repurposing, distribution, podcast, newsletter,
+measurement, experiment plan, customer-insight, SEO, ads, email lifecycle,
+community/PR, RevOps, handoff-log, and team-review artifacts,
+then runs the Workbench validator. Use it as the default first step for
+`/agent marketing-team ...` requests unless the user is updating an existing
+run.
+
+For an agentic revision cycle over an existing run's review queue and handoff
+open loops:
+
+```sh
+python3 /Users/slavkoklincov/Code/HermesAgent/scripts/operator_marketing_team_iteration.py \
+  --workbench /Users/slavkoklincov/Code/HermesOperatorWorkbench \
+  --operator-note "Ueberarbeite die Review Queue und priorisiere Quellen, Proof und Lead Asset." \
+  --require-runs \
+  --write-artifact \
+  --json
+```
+
+This writes a validated `marketing-team-iteration` artifact under
+`marketing/team-runs/`. It assigns revision signals to specialist roles and
+keeps all live actions blocked.
+
+After `operator_marketing_connector_readiness.py --connector-config ... --performance-snapshot ...`
+passes the local no-secret contract checks, the same iteration helper can use a
+redacted performance snapshot as causal input:
+
+```sh
+python3 /Users/slavkoklincov/Code/HermesAgent/scripts/operator_marketing_team_iteration.py \
+  --workbench /Users/slavkoklincov/Code/HermesOperatorWorkbench \
+  --operator-note "Use the redacted performance feedback as the next revision input." \
+  --performance-snapshot /Users/slavkoklincov/Code/HermesAgent/runtime/state/hermes-marketing-connectors/marketing-performance-snapshot.json \
+  --require-runs \
+  --write-artifact \
+  --json
+```
+
+The snapshot must be non-sample, redacted, channel-complete, and contain
+decisions/followups. The generated iteration records the snapshot path/date and
+turns channel feedback into agent assignments, but it still cannot approve
+connector auth, publishing, scheduling, sending, exports, ads, CRM, support, or
+customer-data mutations.
+
+For a human-review approval package for one selected lead asset:
+
+```sh
+python3 /Users/slavkoklincov/Code/HermesAgent/scripts/operator_marketing_approval_pack.py \
+  --workbench /Users/slavkoklincov/Code/HermesOperatorWorkbench \
+  --operator-note "Bereite den besten Lead Asset als Freigabe-Paket vor." \
+  --require-runs \
+  --write-artifact \
+  --json
+```
+
+This writes a validated `marketing-approval-pack` under `marketing/approvals/`.
+It is evidence for a human decision, not a live approval or publishing command.
+By default, the helper treats `short-video-script-pack` as the strongest Solo
+Operator lead asset, then `repurposing-plan`, then social/podcast/newsletter and
+other draft assets. Pass `--asset repurposing` or another path/type fragment to
+force a specific lead asset from the selected run. Pass
+`--source-run marketing/team-runs/<run>-campaign-sprint.md` to target a concrete
+campaign sprint and avoid accidentally approving the newest scratch/probe run.
+JSON, CLI, and written Approval-Pack Markdown expose
+`claim_boundary.complete_agentic_marketing_team=BLOCKED`; `PASS` means the
+draft review packet is ready, while `explicit_operator_approval` and all
+target/live actions remain blocked. The Workbench validator requires the
+artifact-level `## Claim Boundary` section and rejects legacy/manual approval
+packs that omit it, set `complete_agentic_marketing_team=PASS`, mark
+`explicit_operator_approval=PASS`, or approve live actions. It also rejects
+approval packs whose `Source Run` or `Selected Asset` path is missing,
+unsafe, nonexistent, type-mismatched, or not listed in the source run's
+`Artifact Manifest`.
+
+For campaign sprint acceptance, do not treat handoff/review as prose-only.
+`marketing-handoff-log` must contain a Run State table with owner, status, input
+artifact, output artifact, next owner, and live-action hold columns using real
+Workbench artifact paths. `marketing-team-review` must contain `PASS_DRAFT`,
+`REVISE`, or `HOLD` verdict tokens and may not mark any output as approved for
+live action.
+Also do not accept a newly touched sprint wrapper over stale role outputs:
+the post-delegate gate requires every support artifact referenced by the
+`Artifact Manifest` to appear as a changed artifact from the same delegate run.
+
+Before relying on the Discord fallback flow locally, run the full offline smoke:
+
+```sh
+python3 /Users/slavkoklincov/Code/HermesAgent/scripts/operator_marketing_team_smoke.py --json
+```
+
+This one-shot smoke proves only the local campaign scaffold through the Discord
+fallback path: routing, generated builder command, builder execution, artifact
+registry, Workbench validation, and no-secret metadata on a temporary Workbench
+copy. Its PASS output must still print and serialize
+`claim_boundary.complete_agentic_marketing_team=BLOCKED` with the safe claim
+that no feedback loop, approval loop, live agents, or external action is proven.
+
+Before relying on a local "agentic loop" claim through the Discord surface, run
+the loop smoke:
+
+```sh
+python3 /Users/slavkoklincov/Code/HermesAgent/scripts/operator_marketing_team_loop_smoke.py --json
+```
+
+This uses one temporary Workbench copy and routes three real
+`/agent marketing-team ...` fallback messages: campaign sprint, review
+iteration, and approval pack. Only the Codex CLI delegate is simulated; routing,
+workdir selection, artifact registry, post-delegate Workbench validation, and
+campaign -> iteration -> approval causal links are real. A PASS result proves
+only the offline Discord fallback/local artifact loop; JSON and CLI must still
+expose `claim_boundary.complete_agentic_marketing_team=BLOCKED` because Discord
+clients, Codex, visible agents, and connector/live gates did not run.
+
+Before relying on redacted connector metrics as a real local revision input, run
+the feedback-loop smoke:
+
+```sh
+python3 /Users/slavkoklincov/Code/HermesAgent/scripts/operator_marketing_feedback_loop_smoke.py --json
+```
+
+This copies the Workbench, creates a source-backed campaign sprint, writes
+no-secret connector metadata and redacted aggregate channel metrics, proves
+`local_feedback.contract=PASS`, and writes a feedback-backed
+`marketing-team-iteration` artifact. Live connector auth/read and mutation gates
+remain blocked. JSON and CLI must still expose
+`claim_boundary.complete_agentic_marketing_team=BLOCKED` because this proves only
+the local redacted-feedback revision path, not connector auth, live agents, or
+external action.
+
+For the source-backed panic/help Workday route, run:
+
+```sh
+python3 /Users/slavkoklincov/Code/HermesAgent/scripts/operator_solo_operator_workday_smoke.py --json
+```
+
+This copies the Workbench, baselines Git, routes `/agent marketing-team Ich
+brauche Hilfe ... https://example.com/...`, runs the Workday helper with the URL
+extracted from the operator message, and requires the real
+Artifact-Registry/Workbench gate to see source-backed draft artifacts plus an
+`ops-report`. No-source panic/help requests route to the queue-only
+Mission-Control helper instead of forcing a `SOURCE_URL` placeholder.
+Even when this smoke returns `status=PASS`, it proves only the local Workday
+draft-pack path. JSON and non-JSON CLI output must still expose
+`claim_boundary.complete_agentic_marketing_team=BLOCKED` because no autonomous
+live marketing team, real Codex delegate, visible agents, approval loop, or
+external action ran.
+
+This uses a temporary copy of the Workbench and simulates only the Codex CLI
+delegate; routing, builder command extraction, artifact discovery, and
+post-delegate validation are real.
+
+For a visible Discord marketing-agent pilot, generate the marketing-only
+no-secret templates and scoped commands first:
+
+```sh
+python3 /Users/slavkoklincov/Code/HermesAgent/scripts/operator_marketing_team_visible_agents.py \
+  --write-default-templates \
+  --json
+```
+
+This writes empty-value templates for the 15 marketing agents only:
+`secrets/hermes/discord-marketing-agent-members.env.template` and
+`runtime/state/hermes-discord-agent-members/marketing-client-ids.json`. After
+those files exist, the same command must be idempotent: it may accept the
+existing marketing env template without reading token values and must accept an
+existing client-ID JSON without `--overwrite` when it contains exactly the 15
+marketing agent keys with empty or Discord snowflake-shaped values. Existing
+safe templates keep the command in `BLOCKED` for the real target inputs instead
+of downgrading the setup bridge to `REVISE`.
+After
+the operator creates Discord applications and the private token env file, use
+the script's `data.next_commands`. They include repeated `--agent-id` flags so
+the pilot can validate only the marketing agents instead of blocking on all 24
+declared Hermes agents. The checked-in
+`launchd/ai.hermes.discord-agent-members.plist` carries the same marketing
+`--agent-id` scope; the bridge reports `REVISE` if the LaunchAgent and the
+printed pilot commands drift. A scoped PASS is pilot evidence only; it is not a
+complete live marketing-team PASS. JSON and CLI must still expose
+`claim_boundary.complete_agentic_marketing_team=BLOCKED` because setup
+templates, Client-ID metadata, and scoped commands are not proof of live visible
+agents.
+
+Before real Discord application IDs exist, prove the visible mention handoff
+shape with synthetic IDs:
+
+```sh
+python3 /Users/slavkoklincov/Code/HermesAgent/scripts/operator_marketing_visible_dispatch_smoke.py \
+  --simulate-client-ids \
+  --json
+```
+
+This smoke builds a route and profile oneshot handoff for all 15 marketing bots
+and checks bot-loop, gateway-loop, ambiguous mention, empty prompt, and
+secret-hint guards. It does not start Discord clients, read token env files, or
+call Codex; real runtime dispatch remains blocked until a separate live workflow
+exists. JSON and CLI must still expose
+`claim_boundary.complete_agentic_marketing_team=BLOCKED` because synthetic
+dispatch-plan evidence is not proof of live visible agents.
+
+Before claiming the complete live marketing team, generate the no-secret
+acceptance matrix:
+
+```sh
+python3 /Users/slavkoklincov/Code/HermesAgent/scripts/operator_marketing_live_acceptance_pack.py \
+  --workbench /Users/slavkoklincov/Code/HermesOperatorWorkbench \
+  --write-report \
+  --overwrite \
+  --json
+```
+
+This writes an `ops/reports/*marketing-live-acceptance*.md` report that
+aggregates the current workbench status, complete-team readiness, visible-agent
+setup, sidecar-readiness blocker, visible dispatch bridge blocker, non-simulated Codex/Gateway smoke blocker,
+connector feedback contract, read-only connector live-preflight blocker, and the
+no-live-mutation boundary. It must read no env/auth files and must remain
+`BLOCKED` until the real target-environment evidence exists. When it is not
+`PASS`, its `next_actions` must point at the no-secret activation runner for the
+current phase instead of exposing direct target-live commands or later phase
+commands. If report writing or validation downgrades a previously passing
+payload to `REVISE`, the Acceptance Pack must recompute the public
+`complete_agentic_marketing_team` claim and the single operator-facing
+Activation Runner follow-up from that final status. Any Acceptance-Pack
+`ops-report` already written before that late downgrade is re-rendered from the
+final payload so the artifact cannot preserve stale PASS status,
+`complete_agentic_marketing_team=PASS`, or an empty follow-up list.
+
+To convert the acceptance blockers into a single ordered operator sequence,
+write the no-secret activation runbook:
+
+```sh
+python3 /Users/slavkoklincov/Code/HermesAgent/scripts/operator_marketing_live_activation_runbook.py \
+  --workbench /Users/slavkoklincov/Code/HermesOperatorWorkbench \
+  --write-runbook \
+  --overwrite \
+  --json
+```
+
+This writes an `ops/workflows/*marketing-live-activation-runbook*.md`
+`marketing-team-workflow` artifact. It orders the target-environment commands
+for local readiness, visible Discord identity, route-preflight,
+sidecar-readiness, visible dispatch bridge, non-simulated worker smoke, connector feedback, read-only
+connector preflight, and final acceptance. It is no-secret by default: it reads
+no env/auth files, starts no Discord clients, calls no Codex, performs no HTTP,
+and attempts no live mutation.
+If all phases had passed but runbook writing or validation later changes the
+Runbook payload to `REVISE`, it exposes exactly one safe self-rerun with
+`--write-runbook --overwrite --json` instead of returning a non-PASS payload
+with no operator-facing action. If a runbook Markdown file was already written,
+it is re-rendered from the final payload so the artifact does not preserve a
+stale `PASS` status or empty Follow-ups section.
+JSON, CLI, and written Runbook Markdown still expose
+`claim_boundary.complete_agentic_marketing_team=BLOCKED`; Runbook `PASS` proves
+only that the no-secret activation workflow is internally consistent, not that
+target evidence, final live acceptance, or explicit operator approval exists.
+
+To run the no-secret activation status loop and get the current next command:
+
+```sh
+python3 /Users/slavkoklincov/Code/HermesAgent/scripts/operator_marketing_live_activation_runner.py \
+  --workbench /Users/slavkoklincov/Code/HermesOperatorWorkbench \
+  --write-report \
+  --overwrite \
+  --json
+```
+
+This writes an `ops/reports/*marketing-live-activation-runner*.md` report. It
+executes only local no-secret aggregation, identifies the first non-PASS phase,
+and prints that phase's executable next command. Later target-only commands
+remain in the runbook until earlier gates pass; they are not exposed as current
+`next_actions` by the runner. The JSON contract includes
+`operator_next_command`, `next_actions[0]`, `current_phase_index`, and
+`phase_status` for UI and automation handoff. JSON, CLI, and the written
+`ops-report` must still expose
+`claim_boundary.complete_agentic_marketing_team=BLOCKED`; a Runner `PASS`
+means sequence health only, not an approved complete visible/live marketing
+team. If a phase command uses an unapproved executable or direct target-live
+subcommand, the runner returns
+`REVISE`, leaves `operator_next_command` empty, removes the command from
+`next_actions`, and records it under `data.rejected_next_commands`.
+If all phases had passed but report writing or validation later changes the
+Runner payload to `REVISE`, it must expose exactly one safe self-rerun with
+`--write-report --overwrite --json` instead of returning a non-PASS payload with
+no operator-facing action.
+If a Runner `ops-report` was already written before that late downgrade, it is
+re-rendered from the final payload so the artifact does not preserve a stale
+`PASS` status or empty Follow-ups section.
+`visible_route_preflight` is a
+real no-secret route-preflight gate, not an inference from client IDs; it must
+verify profile contracts, installed skills, route tables, and synthetic mention
+guards for the 15 marketing agents before the runner advances to token or live
+smoke phases.
+
+To generate the operator input handoff pack for the remaining target-only
+activation gates:
+
+```sh
+python3 /Users/slavkoklincov/Code/HermesAgent/scripts/operator_marketing_live_handoff_pack.py \
+  --workbench /Users/slavkoklincov/Code/HermesOperatorWorkbench \
+  --write-report \
+  --overwrite \
+  --json
+```
+
+This writes an `ops/reports/*marketing-live-handoff-pack*.md` report. It lists
+the required Discord client IDs, private token env targets, connector metadata,
+redacted performance snapshot, read-only preflight plan, and exact follow-up
+commands. Each required input includes `gate_kind`, `local_only`,
+`target_only`, `operator_supplied`, `sensitive`, and `approval_required` so UI
+or automation can distinguish no-secret preparation from target-only live
+validation. Target-only required inputs must point `next_command` at the
+guarded target runner; raw sidecar, visible dispatch, live Codex, and connector live-preflight
+commands may appear only as diagnostic subcommands. The top-level
+`next_actions` contract is narrower than the required-input matrix: it exposes
+only the current Activation-Runner step, while later input-level commands stay
+under `required_inputs[].next_command` and are counted as deferred. It does not
+read env/auth files, start Discord clients, call Codex, perform HTTP,
+authenticate connectors, or attempt live mutation.
+For the visible-agent client-ID input, `required_inputs[].next_command` must use
+`python3 scripts/operator_marketing_team_visible_agents.py --write-default-templates --json`.
+Do not reintroduce `--overwrite` there; if the same command is already the
+top-level Activation-Runner step, it is not duplicated as a deferred follow-up.
+JSON, CLI, and the written `ops-report` must expose
+`claim_boundary.complete_agentic_marketing_team=BLOCKED`; Handoff-Pack `PASS`
+means the no-secret operator input inventory passed only, not target-input
+readiness, live sidecars, signed evidence, final acceptance, or explicit
+operator approval.
+If all phases had passed but report writing or validation later changes the
+Handoff payload to `REVISE`, it exposes exactly one safe self-rerun with
+`--write-report --overwrite --json`. Any Handoff `ops-report` written before
+that late downgrade is re-rendered from the final payload so it cannot preserve
+a stale `PASS` status or empty Follow-ups section.
+
+To create missing no-secret target templates without overwriting filled inputs,
+run the bootstrap:
+
+```sh
+python3 /Users/slavkoklincov/Code/HermesAgent/scripts/operator_marketing_live_target_bootstrap.py \
+  --workbench /Users/slavkoklincov/Code/HermesOperatorWorkbench \
+  --write-missing-templates \
+  --write-report \
+  --json
+```
+
+This writes an `ops/reports/*marketing-live-target-bootstrap*.md` report and
+creates only missing no-secret templates for Discord client IDs, Discord token
+env template, connector metadata, redacted performance snapshot, connector token
+env template, and read-only connector preflight plan. It does not write real
+tokens, read env/auth contents, execute target-only commands, or overwrite
+existing filled input files unless `--overwrite` is explicit. Its top-level
+`next_actions` expose only one current step: rerun bootstrap with
+`--write-missing-templates` if template writing was skipped, run the input
+doctor after templates are prepared and filled, or run the guarded target
+runner only after target input readiness is `PASS`. Other component follow-ups
+remain deferred metadata or suppressed prose.
+JSON, CLI, and the written `ops-report` must expose
+`claim_boundary.complete_agentic_marketing_team=BLOCKED`; Target-Bootstrap
+`PASS` means bootstrap plus target-input metadata readiness only, not guarded
+target-runner execution, signed evidence, final acceptance, or explicit
+operator approval.
+If report writing or validation later downgrades the Target-Bootstrap payload
+to `REVISE`, it replaces any guarded target-runner handoff with one safe
+`--write-report --overwrite --json` bootstrap self-rerun. Any Target-Bootstrap
+`ops-report` written before that late downgrade is re-rendered from the final
+payload so it cannot preserve stale PASS or target-runner Follow-ups.
+
+After filling the handoff target files, verify input readiness without reading
+private env contents:
+
+```sh
+python3 /Users/slavkoklincov/Code/HermesAgent/scripts/operator_marketing_live_input_doctor.py \
+  --workbench /Users/slavkoklincov/Code/HermesOperatorWorkbench \
+  --write-report \
+  --overwrite \
+  --json
+```
+
+The private Discord and connector env paths must be real `chmod 600` files.
+Final symlinks and operator-controlled symlinked parent components are
+`REVISE`; fix the path before running sidecar-readiness, connector live
+preflight, or the guarded target runner. Trusted platform root aliases such as
+Darwin `/var -> /private/var` do not count as private env redirects.
+
+This writes an `ops/reports/*marketing-live-input-doctor*.md` report. It checks
+no-secret Discord client IDs, connector metadata, redacted performance
+snapshot, read-only connector preflight plan, and private Discord/connector env
+file metadata only. A `PASS` means the target inputs are shaped for the next
+sidecar-readiness and read-only live-preflight commands; it is not a complete
+live marketing-team PASS. JSON, CLI, and written reports must still expose
+`claim_boundary.complete_agentic_marketing_team=BLOCKED` because input metadata
+readiness alone does not prove live sidecars, non-simulated Codex/Gateway,
+read-only connector live preflight, signed evidence, final acceptance, or
+operator approval.
+inputs are incomplete, it exposes only the current no-secret preparation step
+and defers other machine suggestions under `data.deferred_next_actions`; after
+input readiness is `PASS`, it exposes only the guarded target runner. Raw
+sidecar-readiness and connector live-preflight commands remain diagnostic-only.
+The no-secret visible-agent setup command remains idempotent and must appear
+without `--overwrite` in `operator_next_command`, `next_actions`, or deferred
+machine actions.
+If report writing or validation later downgrades the Input-Doctor payload to
+`REVISE`, it replaces any guarded target-runner handoff with one safe
+`--write-report --overwrite --json` self-rerun. Any Input-Doctor `ops-report`
+written before that late downgrade is re-rendered from the final payload so it
+cannot preserve a stale `PASS` status or target-runner Follow-up.
+
+After running the target-only commands, save their redacted JSON output under
+`runtime/state/hermes-marketing-live-evidence/` as `sidecar-readiness.json`,
+`visible-dispatch-bridge.json`, `live-codex-smoke.json`,
+`connector-live-preflight.json`, and `input-doctor.json`, then import the
+bundle:
+
+```sh
+runtime/hermes/hermes-agent/.venv/bin/python \
+  /Users/slavkoklincov/Code/HermesAgent/scripts/operator_marketing_live_evidence_bundle.py \
+  --workbench /Users/slavkoklincov/Code/HermesOperatorWorkbench \
+  --evidence-public-key config/hermes/marketing-live-evidence-ed25519-public.pem \
+  --require-signature \
+  --bundle-output runtime/state/hermes-marketing-live-evidence/marketing-live-evidence-bundle.json \
+  --write-report \
+  --overwrite \
+  --json
+```
+
+This writes an `ops/reports/*marketing-live-evidence-bundle*.md` report and a
+redacted bundle JSON for final acceptance. It reads saved JSON evidence only,
+rejects token-like values, raw response bodies, and incomplete agent/connector
+coverage, and performs no live work. It also rejects protected or symlinked
+evidence input paths and protected or symlinked bundle-output paths, including
+canonical-looking parents redirected to external storage. When the bundle is
+not `PASS`,
+operator-facing `next_actions` stay on the guarded target runner; raw sidecar,
+visible dispatch, live Codex, and connector live-preflight commands are
+diagnostic-only under `data.diagnostic_subcommands`. When the bundle is `PASS`,
+the single follow-up
+preserves the same `--workbench`, bundle-output path, and trusted public key for
+the final acceptance pack. Final acceptance accepts only the canonical bundle
+input path under `runtime/state/hermes-marketing-live-evidence/`; copied bundle
+JSON outside that path, or a canonical-looking path with symlinked components
+under that evidence root, is `REVISE` even when otherwise signed and valid. If
+report or bundle-output writing changes the
+payload to `REVISE`, the operator-facing follow-up is recomputed back to the
+guarded target runner and any written Evidence-Bundle `ops-report` is
+re-rendered from the final payload, including payload errors and the guarded
+follow-up. The live Codex smoke evidence must come
+from `operator_marketing_team_live_codex_smoke.py --enable-live --require-loop`;
+a one-shot campaign smoke is not enough for the complete marketing-team claim.
+JSON, CLI, written reports, and optional bundle-output JSON must expose
+`claim_boundary.complete_agentic_marketing_team=BLOCKED`; Evidence-Bundle
+`PASS` proves saved redacted target evidence is internally consistent only, not
+final live acceptance or explicit operator approval.
+The sidecar evidence must independently prove all 15 visible marketing agents
+with configured client IDs, present dedicated token env metadata, unique
+Discord bot user IDs, `identity_matches_client_id` checks, and target guild
+membership.
+The visible dispatch bridge evidence must prove all 15 visible mentions build
+the matching profile handoff, `visible_dispatch.runtime_disabled=PASS`, and
+`data.simulated_client_ids=false`; synthetic client IDs are acceptable only for
+local rehearsals, not for live-claim evidence.
+The bundle must also prove one fresh target-runner session: all five JSON files
+must carry the same safe `evidence_session_id`, expected step ids, the target
+runner source stamp, `captured_at` timestamps in one tight capture window, and
+`evidence_command_argv` plus matching `evidence_command_sha256` for the
+approved command shape of that step. Singleton flags such as `--workbench`,
+`--manifest`, `--profiles-root`, `--hermes-executable`, `--gateway-bot-user-id`,
+`--env-file`, `--preflight-plan`, `--enable-live`, `--require-loop`, and
+`--json` must not be duplicated; only explicit repeat flags such as sidecar
+`--agent-id` may appear multiple times. It must also prove one target command
+context: input-doctor `--workbench` matches the bundle Workbench, sidecar
+`--manifest` and Discord `--env-file` match input-doctor values, visible
+dispatch `--manifest` and `--profiles-root` match input-doctor values, and
+connector `--preflight-plan` plus connector `--env-file` match input-doctor
+values.
+Mixed target contexts are `REVISE`. Approved target commands must use
+`python3`, `runtime/hermes/hermes-agent/.venv/bin/python`, or that Hermes
+runtime Python as an absolute path under this project. The target runner
+rejects any other `--python` before target subcommands execute, and the
+evidence importer rejects signed JSON whose `evidence_command_argv[0]` is not
+one of those approved interpreters. Final acceptance consumes only bundles
+that retain the resulting PASS `evidence.*.command_shape`,
+`evidence.target_context`, and `evidence.*.signature` checks, with the target
+context bound to the same Workbench used by final acceptance; older or minimal
+PASS bundles without verifiable signed target evidence are treated as
+`REVISE`. Final acceptance also rebuilds
+the no-secret `visible_route_preflight` gate from manifest/profile metadata, so
+a signed bundle cannot compensate for missing visible mention routes, profile
+contracts, installed skills, route tables, or synthetic mention guards. It also
+requires PASS input-doctor detail checks plus `input_doctor_target_input_ids`
+covering the complete canonical seven input IDs and
+`input_doctor_missing_target_input_ids=[]`. The input-doctor evidence must also
+reconcile summary readiness with every detailed `data.target_inputs[]` item; a
+summary `PASS` with any detailed non-PASS input is `REVISE`. The detail list
+must cover the complete canonical seven input IDs with expected classification
+and no missing, unexpected, or duplicate entries.
+Final acceptance `status=PASS` is technical acceptance only. It exposes
+`data.technical_live_acceptance=PASS` while keeping
+`data.complete_agentic_marketing_team=BLOCKED` until the operator reruns the
+acceptance command with a safe non-secret `--operator-approval-id <id>` and this exact statement:
+`I explicitly approve the public complete agentic marketing team claim after reviewing the signed target evidence.`
+Any different approval statement is `REVISE`.
+Written live-acceptance `ops-report` artifacts must include `Claim Boundary`
+and `Operator Approval` sections. If a report claims
+`complete_agentic_marketing_team=PASS`, those sections must also show
+`technical_live_acceptance=PASS`, `explicit_operator_approval=PASS`, a safe
+non-secret `operator_approval_id`, imported `evidence_session_id`, verified
+`evidence_public_key_sha256`, and the exact `required_statement=` value. The
+`live_action_scope` line must explicitly negate or hold publish, schedule, send,
+export, connector auth, ads, CRM, support, customer-data, model-install, and
+model-exposure mutation; a report that approves any live mutation is invalid.
+It must also reference the live evidence bundle and list every final hard gate
+as `PASS` under `Checks`; an operator approval receipt without those technical
+gates is not a complete-team acceptance. The report may reference only a safe
+relative JSON bundle path under
+`runtime/state/hermes-marketing-live-evidence/`; absolute paths, `..`
+traversal, non-JSON files, env/auth/token/secrets paths, raw customer-data
+paths, and private/signing-key paths are invalid. Any late report-validation
+`REVISE` must re-render the report with the complete-team claim blocked, even
+if technical live acceptance and the exact operator statement were otherwise
+`PASS`. A Workbench artifact is treated as live-acceptance only when it is an
+`ops-report` at
+`ops/reports/YYYY-MM-DD-marketing-live-acceptance-{pass|blocked|revise}.md`
+with an exact `live-acceptance` frontmatter tag. Its Markdown frontmatter status
+must remain `draft`; `blocked` and `revise` live-acceptance filenames must not
+contain `complete_agentic_marketing_team=PASS`. All other Workbench reports
+remain non-final: readiness, status, activation, target-runner, evidence-bundle,
+handoff, mission-control, daily-brief, and draft artifacts must not carry a
+complete-team `PASS` claim in body text, frontmatter, or `claim_boundary.*`
+metadata.
+For the live Codex component, the evidence must include concrete
+`changed_artifacts` identities with safe relative Markdown paths covering the
+campaign and loop artifacts plus per-artifact `sha256`, `role_id`,
+`artifact_type`, `generation_mode`, and `live_codex_worker` provenance. The
+bundle must prove coverage for every required marketing specialist role; type
+counters alone are not enough.
+
+In the real target environment, after the input doctor is PASS and the operator
+explicitly approves live validation, create the evidence signing keypair once
+with the Hermes runtime Python:
+
+```sh
+runtime/hermes/hermes-agent/.venv/bin/python \
+  /Users/slavkoklincov/Code/HermesAgent/scripts/operator_marketing_live_evidence_signature.py \
+  --create-keypair \
+  --private-key secrets/hermes/marketing-live-evidence-ed25519-signing-key.pem \
+  --public-key config/hermes/marketing-live-evidence-ed25519-public.pem \
+  --json
+```
+
+Then run the guarded target sequence:
+
+```sh
+runtime/hermes/hermes-agent/.venv/bin/python \
+  /Users/slavkoklincov/Code/HermesAgent/scripts/operator_marketing_live_target_runner.py \
+  --workbench /Users/slavkoklincov/Code/HermesOperatorWorkbench \
+  --enable-live \
+  --evidence-signing-key secrets/hermes/marketing-live-evidence-ed25519-signing-key.pem \
+  --evidence-public-key config/hermes/marketing-live-evidence-ed25519-public.pem \
+  --bundle-output runtime/state/hermes-marketing-live-evidence/marketing-live-evidence-bundle.json \
+  --write-report \
+  --overwrite \
+  --json
+```
+
+The keypair helper and guarded runner accept only the dedicated marketing live
+evidence key pair under `secrets/hermes/` and `config/hermes/`. Do not pass
+`.env`, `auth.json`, token files, generic private-key files, symlinks, or other
+`secrets/` paths as `--private-key`, `--public-key`, `--evidence-signing-key`,
+or `--evidence-public-key`; those paths are rejected before key creation, key
+read, or live target subcommands. This includes operator-controlled symlinked
+parent components: `secrets/hermes/` and `config/hermes/` must be real
+directories, not redirects to external storage. Trusted platform root aliases
+such as Darwin `/var -> /private/var` do not count as key or evidence redirects.
+If a blocked run reports signing errors, use the default keypair command above,
+not the rejected caller-supplied path. The guarded runner also rejects protected
+or operator-controlled symlinked evidence output paths before any target
+subcommand executes; a symlinked canonical evidence root must be fixed rather
+than used to capture live proof.
+
+This command is the primary live-proof bridge once target inputs are ready. The
+individual sidecar-readiness, visible dispatch smoke, live Codex smoke, and connector preflight commands
+remain diagnostic subcommands, but operator-facing activation, handoff, input
+doctor, bootstrap, and acceptance next actions must lead with the guarded target
+runner. The target runner itself also keeps top-level `next_actions` to one
+safe current step: default keypair creation for signing errors, guarded rerun
+for stale-evidence clear errors or target-step failures, and no raw
+sidecar/visible-dispatch/Codex/connector command as an operator-facing action. Its JSON, CLI,
+and written `ops-report` must expose
+`claim_boundary.complete_agentic_marketing_team=BLOCKED`; a Target-Runner
+`PASS` means signed target evidence and final acceptance passed, but explicit
+operator approval is still required before any complete live-team claim. If the final
+Target-Runner report write or Markdown validation downgrades a previously
+passing payload to `REVISE`, it recomputes `next_actions` back to that guarded
+runner and re-renders any written `ops-report` from the final payload so the
+Markdown cannot keep stale PASS status or an empty follow-up list.
+
+Without `--enable-live`, the runner returns `BLOCKED` and only prints the
+sequence. With `--enable-live`, it runs input doctor, sidecar-readiness, visible
+dispatch bridge, non-simulated live Codex smoke, and read-only connector
+preflight, captures raw stdout/stderr without printing it, rejects secret-like
+output, writes redacted
+JSON evidence, imports the evidence bundle, and regenerates final acceptance.
+It rejects unapproved `--python` values before running target commands, clears
+stale expected evidence files before running target commands, and
+rejects stdout that is not exactly one JSON object, including valid JSON wrapped
+in warning or debug text. After any target step returns non-PASS, it skips all
+later target steps so a failed sequence cannot produce partial live evidence.
+After each write it reads the evidence file back and
+records the verified `evidence_session_id`, `evidence_step_id`,
+`evidence_source`, `captured_at`, `evidence_command_argv`, and
+`evidence_command_sha256` identity plus the Ed25519 signature status in the
+target-step report. The final acceptance pack uses the public key to rebuild
+and reverify the referenced target evidence files; it does not trust a saved
+PASS bundle string by itself.
+The Codex step is `operator_marketing_team_live_codex_smoke.py --enable-live
+--require-loop`, so it must prove campaign, iteration, approval, and ops-report
+artifact changes.
+It still does not approve publish, schedule, send, export, connector auth, ads,
+CRM, support, or customer-data mutations.
+
+To prepare connector and performance-feedback evidence without live mutation:
+
+```sh
+python3 /Users/slavkoklincov/Code/HermesAgent/scripts/operator_marketing_connector_readiness.py \
+  --write-default-templates \
+  --json
+```
+
+This writes no-secret templates under `runtime/state/hermes-marketing-connectors/`.
+The command is safe to rerun: if the canonical connector metadata or
+performance snapshot JSON already exists, it is accepted without `--overwrite`
+and not replaced by a fresh sample. The normal schema/redaction checks still
+decide whether existing files are `PASS`, `BLOCKED`, or `REVISE`.
+Fill only connector metadata and redacted aggregate metrics, then rerun the
+default gate:
+
+```sh
+python3 /Users/slavkoklincov/Code/HermesAgent/scripts/operator_marketing_connector_readiness.py --json
+```
+
+The default command auto-discovers the canonical no-secret JSON files under
+`runtime/state/hermes-marketing-connectors/`. Use explicit `--connector-config`
+and `--performance-snapshot` only for alternate fixtures, and
+`--no-default-inputs` when testing the missing-input failure path. This bridge
+validates read-only/draft-only/approval-required contracts only; publish,
+schedule, send, export, connector auth, ad budget changes, CRM/support mutation,
+and customer data export remain blocked until a separate approved live preflight
+exists.
+When both the connector metadata and redacted snapshot are valid, the report
+sets `local_feedback.contract=PASS`; the aggregate command status still remains
+`BLOCKED` until live auth/read preflights are explicitly approved and pass.
+
+If the operator has aggregate platform metrics as a redacted CSV file, convert
+that CSV into the canonical JSON snapshot first. Create the fillable no-secret
+CSV template:
+
+```sh
+python3 /Users/slavkoklincov/Code/HermesAgent/scripts/operator_marketing_performance_snapshot_import.py \
+  --write-default-template \
+  --json
+```
+
+Then fill the CSV locally and import it:
+
+```sh
+python3 /Users/slavkoklincov/Code/HermesAgent/scripts/operator_marketing_performance_snapshot_import.py \
+  --csv /path/to/redacted-performance.csv \
+  --output runtime/state/hermes-marketing-connectors/marketing-performance-snapshot.json \
+  --snapshot-date YYYY-MM-DD \
+  --json
+```
+
+The CSV must contain one row for every required feedback channel and the columns
+`channel`, `window`, `impressions`, `engagements`, `clicks`, `leads`,
+`decisions`, and `followups`; `top_assets` is optional. Use `|` or `;` inside a
+cell to separate multiple decisions, follow-ups, or asset labels. The importer
+rejects protected paths, emails, phone-like strings, token-like values,
+spreadsheet-formula text, missing channels, duplicate channels, nonnumeric
+metrics, and incomplete decisions/followups before writing JSON.
+
+To turn a valid redacted performance snapshot into a Workbench analytics report
+without live connector access, run:
+
+```sh
+python3 /Users/slavkoklincov/Code/HermesAgent/scripts/operator_marketing_performance_analysis.py \
+  --performance-snapshot runtime/state/hermes-marketing-connectors/marketing-performance-snapshot.json \
+  --json
+```
+
+This writes a draft-only `marketing/analytics/*.md` `analytics-report` only when
+the snapshot has `sample=false`, a concrete `snapshot_date`, all required
+channels, numeric aggregate metrics, decisions, followups, and no obvious PII or
+secret values. It reads no env/auth files, performs no connector HTTP, and keeps
+publish, schedule, send, export, connector auth, ads, CRM, support, and
+customer-data actions blocked.
+
+To combine the same validated snapshot with the next marketing-team revision
+loop, run:
+
+```sh
+python3 /Users/slavkoklincov/Code/HermesAgent/scripts/operator_marketing_team_iteration.py \
+  --workbench /Users/slavkoklincov/Code/HermesOperatorWorkbench \
+  --operator-note "<revision note>" \
+  --performance-snapshot runtime/state/hermes-marketing-connectors/marketing-performance-snapshot.json \
+  --require-runs \
+  --write-artifact \
+  --write-performance-analysis \
+  --json
+```
+
+`--write-performance-analysis` requires a valid `--performance-snapshot`. It
+writes one `analytics-report`, then links that report into the
+`marketing-team-iteration` artifact. Sample/template snapshots, PII, secrets,
+protected paths, malformed JSON, missing channels, or missing decisions/followups
+return `REVISE` and do not write artifacts.
+
+Before wiring real connector endpoints, rehearse the whole connector feedback
+chain locally:
+
+```sh
+python3 /Users/slavkoklincov/Code/HermesAgent/scripts/operator_marketing_connector_pilot_drill.py --json
+```
+
+The drill creates temporary configured connector metadata, a non-sample
+redacted performance snapshot, a localhost-only read preflight plan, and a
+private dummy env file. It then runs the public connector-readiness CLI, the
+disabled live-preflight CLI, and an explicitly enabled localhost read-only
+preflight CLI. The disabled preflight must read no env file and perform no HTTP;
+the enabled local preflight may read only the synthetic dummy env file and may
+call only localhost `GET`/`HEAD`. The drill fails if dummy token values appear
+in output. A localhost `status=PASS` still means only the synthetic rehearsal
+passed; JSON and CLI must expose
+`claim_boundary.complete_agentic_marketing_team=BLOCKED`.
+
+Generate that separate read-only live preflight plan without touching
+credentials:
+
+```sh
+python3 /Users/slavkoklincov/Code/HermesAgent/scripts/operator_marketing_connector_live_preflight.py \
+  --write-default-template \
+  --json
+```
+
+This command is also idempotent. If
+`runtime/state/hermes-marketing-connectors/marketing-live-preflight.json`
+already exists, it is not overwritten; the same run reads and validates the
+existing no-secret plan so malformed endpoints, unsafe methods, missing
+connectors, or mutation flags still fail closed.
+
+After the operator fills official read-only `GET`/`HEAD` endpoints and creates
+the private connector env file, run the live preflight explicitly:
+
+```sh
+python3 /Users/slavkoklincov/Code/HermesAgent/scripts/operator_marketing_connector_live_preflight.py \
+  --preflight-plan runtime/state/hermes-marketing-connectors/marketing-live-preflight.json \
+  --env-file secrets/hermes/marketing-connectors.env \
+  --enable-live \
+  --json
+```
+
+Without `--enable-live`, it returns `BLOCKED`, reads no env file, and performs
+no HTTP. With `--enable-live`, the connector env path must be the dedicated real
+`chmod 600` file; final symlinks and operator-controlled symlinked parent
+components are `REVISE` before token values are read or HTTP is attempted.
+Trusted platform root aliases such as Darwin `/var -> /private/var` do not count
+as connector env symlinks. It permits only read-only `GET`/`HEAD` checks,
+requires numeric 2xx expected statuses, follows no
+redirects, revises on redirect responses or off-target final URLs, prints no
+token values or response bodies, and still cannot publish, schedule, send,
+export, change ad budgets, or mutate CRM/support systems. Even a read-only
+live-preflight `status=PASS` must keep
+`claim_boundary.complete_agentic_marketing_team=BLOCKED` because this gate does
+not prove visible Discord agents, non-simulated Codex/Gateway execution, signed
+target evidence, final acceptance, or explicit operator approval.
+
+To prove the same campaign-sprint router path with the real Codex delegate
+instead of the simulated delegate, run only after explicit operator intent:
+
+```sh
+python3 /Users/slavkoklincov/Code/HermesAgent/scripts/operator_marketing_team_live_codex_smoke.py \
+  --enable-live \
+  --require-loop \
+  --json
+```
+
+Without `--enable-live` this gate returns `BLOCKED` and does not call Codex,
+read auth files, or require network. A PASS requires marker verification,
+`simulated_codex_cli=false`, Workbench validation PASS, and the full changed
+campaign plus agentic-loop artifact set. JSON and CLI must still expose
+`claim_boundary.complete_agentic_marketing_team=BLOCKED` because this gate does
+not prove visible Discord agents, connector preflight, signed final evidence, or
+external action. The one-shot form without
+`--require-loop` is useful for narrow campaign regression only; it is not enough
+for a complete live marketing-team claim.
+
+Before claiming more than a draft-only scaffold, run the claim-boundary audit:
+
+```sh
+python3 /Users/slavkoklincov/Code/HermesAgent/scripts/operator_marketing_team_readiness.py \
+  --workbench /Users/slavkoklincov/Code/HermesOperatorWorkbench \
+  --json
+```
+
+Interpret the tiers strictly. `draft_scaffold=PASS` means the local contracts,
+aliases, profiles, templates, and gates are present. `local_agentic_loop=PASS`
+requires `operator_marketing_team_status.py --require-runs` to be `PASS`, plus a
+source-backed campaign run with machine-checkable `Agentic Provenance` and
+iteration/approval artifacts that link back to that same run with chronological
+frontmatter dates: campaign run <= iteration <= approval. The approval pack must
+also reference the exact iteration artifact for that source run, so a run plus
+independent approval pack cannot masquerade as a closed loop. Orphaned
+placeholder, non-chronological iteration/approval files, or a
+dashboard-visible approval pack with broken causal references keep the local
+loop in `REVISE`.
+`complete_agentic_marketing_team=PASS` is not expected
+in V1; it
+remains `BLOCKED` until real visible Discord agent IDs, non-simulated
+Codex/Gateway execution, approved live connector workflows, signed target
+evidence, and performance feedback gates exist. If
+`--target local-agentic-loop` returns `status=PASS`, treat that PASS as a local
+human-review loop only; the command must still print a safe claim and
+`complete_agentic_marketing_team=BLOCKED`, with
+`local_draft_loop_complete=true`, `agentic_ai_method_proven=false`, and
+`hermes_agents_executed=false`.
+
+To inspect existing team runs and open revision queues:
+
+```sh
+python3 /Users/slavkoklincov/Code/HermesAgent/scripts/operator_marketing_team_status.py \
+  --workbench /Users/slavkoklincov/Code/HermesOperatorWorkbench \
+  --require-runs \
+  --json
+```
+
+Add `--write-report` to create a draft `ops-report` under `ops/reports/`.
+The command's top-level `status=PASS` is only dashboard/scaffold health. It
+must also print and serialize
+`claim_boundary.complete_agentic_marketing_team=BLOCKED`, with safe claim
+"Local draft scaffold and status dashboard only." until visible-agent,
+route-preflight, sidecar, non-simulated Codex/Gateway, read-only connector,
+final acceptance, and explicit operator-approval gates pass. The Readiness gate
+consumes this dashboard status; any Team-Status `REVISE` blocks a
+`local_agentic_loop=PASS` claim.
+
+To build the daily solo-operator marketing queue from source-backed Workbench
+notes and open campaign-sprint review items:
+
+```sh
+python3 /Users/slavkoklincov/Code/HermesAgent/scripts/operator_marketing_daily_brief.py \
+  --workbench /Users/slavkoklincov/Code/HermesOperatorWorkbench \
+  --require-sources \
+  --json
+```
+
+This produces LinkedIn, TikTok/Shorts, Instagram, Podcast/Toilet Talk,
+Newsletter, and Support/KB draft tasks. Add `--write-report` to write a
+validated `ops-report`. The command does not publish, schedule, send, export,
+authenticate connectors, install services, or expose model endpoints.
+
+To write reusable source-backed draft artifacts for the content specialist:
+
+```sh
+python3 /Users/slavkoklincov/Code/HermesAgent/scripts/operator_content_draft_pack.py \
+  --workbench /Users/slavkoklincov/Code/HermesOperatorWorkbench \
+  --topic "local AI serving proof loop" \
+  --require-sources \
+  --json
+```
+
+This writes one `social-draft-pack`, one `short-video-script-pack`, one
+`repurposing-plan`, one `podcast-production-pack`, and one `newsletter-issue`. The helper is draft-only
+and leaves publish, schedule, send, export, connector auth, service install, and
+endpoint exposure blocked.
+
+To write a customer-safe support reply draft from a redacted ticket summary:
+
+```sh
+python3 /Users/slavkoklincov/Code/HermesAgent/scripts/operator_support_draft.py \
+  --workbench /Users/slavkoklincov/Code/HermesOperatorWorkbench \
+  --ticket-summary "customer reports RAG answers without source citations" \
+  --json
+```
+
+This writes one `support-draft` under `support/drafts/`. The helper refuses
+live send, ticket close/status, export, auth/env reads, raw customer data, and
+model-service install/exposure instructions.
+
+To prove the Discord fallback route for that daily queue without Discord/Codex
+credentials:
+
+```sh
+python3 /Users/slavkoklincov/Code/HermesAgent/scripts/operator_marketing_daily_brief_smoke.py --json
+```
+
+This uses a temporary Workbench copy, seeds one source-backed research note,
+baselines Git, simulates only the Codex CLI delegate, and then requires the real
+router/Artifact-Registry/Workbench gate to see a changed `ops-report`.
+Even when this smoke returns `status=PASS`, it proves only the local daily
+queue/report path. JSON and non-JSON CLI output must still expose
+`claim_boundary.complete_agentic_marketing_team=BLOCKED` because no autonomous
+live marketing team, real Codex delegate, visible agents, approval loop, or
+external action ran.
+
+In Discord, use:
+
+```text
+/agent marketing-team starte den kompletten agentischen Marketing-Zyklus als Marketing Autopilot
+```
+
+This routes to the Agentic-Cycle helper and the post-delegate Workbench gate
+expects a changed `ops/reports/*.md` `ops-report` plus linked
+campaign/iteration/approval artifacts. It still holds live actions.
+
+In Discord, use:
+
+```text
+/agent marketing-team erstelle den Tagesplan und die Content Queue
+```
+
+This routes to the Daily-Brief helper and the post-delegate Workbench gate
+expects a changed `ops/reports/*.md` `ops-report`. Campaign-sprint requests keep
+the stricter `marketing/team-runs/*.md` team-run artifact requirement plus fresh
+changed Manifest support artifacts.
+
+```text
+/agent marketing-team ueberarbeite die Review Queue vom letzten Campaign Sprint
+```
+
+This routes to the Iteration helper and the post-delegate Workbench gate expects
+a changed `marketing/team-runs/*.md` `marketing-team-iteration` artifact.
+
+```text
+/agent marketing-team erstelle ein Freigabe-Paket fuer den besten Lead Asset
+```
+
+This routes to the Approval-Pack helper and the post-delegate Workbench gate
+expects a changed `marketing/approvals/*.md` `marketing-approval-pack` artifact.
+That artifact must include the draft-only `Claim Boundary`; a changed approval
+file without it is treated as `REVISE`. The team status dashboard also
+revalidates approval packs it displays, so a pack with a missing/unsafe source
+run or selected asset keeps dashboard status at `REVISE`.
+Live publish, schedule, send, export, auth, CRM, ads, and customer actions remain
+blocked.
+
+```text
+/agent support analysiere dieses Support Ticket und erstelle eine Kundenantwort als Entwurf
+```
+
+This routes to the Support-Draft helper and the post-delegate Workbench gate
+expects a changed `support/drafts/*.md` `support-draft` artifact.
+
+Public posting, live scheduling, customer replies, ticket closure,
+customer-data export, public KB sharing, connector auth, live CMS changes, ad
+launches/budget changes, Mailchimp/Brevo/Klaviyo sends or exports, analytics
+tracking changes, and local model-service install/exposure remain BLOCKED until
+a separate operator-approved workflow is built and smoke-tested.
+This also applies inside explicit fallback commands: `/agent marketing-team
+Schalte den Redaktionskalender live`, `/agent social-distribution Plane ... in
+Buffer`, `/agent newsletter-editor Sende ...`, `/agent ads-planner Starte ...`,
+and `/agent revops-automation Aktiviere ...` must hold. Draft wording such as
+`/agent content Erstelle einen LinkedIn Post Draft ...` remains delegateable.
+
+Run the local no-secret preflight:
+
+```sh
+python3 /Users/slavkoklincov/Code/HermesAgent/scripts/hermes_discord_agent_members.py preflight --json
+```
+
+Generate no-secret operator templates for the Discord Developer Portal step:
+
+```sh
+python3 /Users/slavkoklincov/Code/HermesAgent/scripts/hermes_discord_agent_members.py provision-template \
+  --write-env-template /Users/slavkoklincov/Code/HermesAgent/secrets/hermes/discord-agent-members.env.template \
+  --write-client-ids-template /Users/slavkoklincov/Code/HermesAgent/runtime/state/hermes-discord-agent-members/client-ids.json \
+  --json
+```
+
+For each enabled agent in the manifest:
+
+1. Create a Discord Developer Portal application.
+2. Add a bot user for that application.
+3. Copy only the application/client ID into the generated client IDs JSON file.
+4. Store the bot token outside Git, for example in a dedicated operator env
+   file under `secrets/hermes/discord-agent-members.env`; use the generated env
+   template only as a local starting point.
+5. Apply the client IDs to the manifest:
+
+```sh
+python3 /Users/slavkoklincov/Code/HermesAgent/scripts/hermes_discord_agent_members.py apply-client-ids \
+  --client-ids-file /Users/slavkoklincov/Code/HermesAgent/runtime/state/hermes-discord-agent-members/client-ids.json \
+  --json
+```
+
+6. Re-apply the durable Hermes profile contracts, then run the no-secret
+   mention-routing gate:
+
+```sh
+python3 /Users/slavkoklincov/Code/HermesAgent/scripts/hermes_agent_factory.py apply --json
+python3 /Users/slavkoklincov/Code/HermesAgent/scripts/hermes_discord_agent_members.py route-preflight --json
+```
+
+`route-preflight` checks that every visible bot user ID maps to one Hermes
+profile, the selected profile skills are installed, synthetic mentions route to
+the matching profile, visible-agent bot authors are ignored, main gateway bot
+authors are ignored when `--gateway-bot-user-id <id>` is provided, and ambiguous
+multi-agent mentions are held instead of routed arbitrarily. It reads no auth
+files, no env files, and no tokens.
+
+Before enabling live runtime dispatch, generate a no-secret dispatch plan for a
+representative visible-agent mention:
+
+```sh
+python3 /Users/slavkoklincov/Code/HermesAgent/scripts/hermes_discord_agent_members.py dispatch-plan \
+  --message '<@CLIENT_ID> bitte pruefe die Architektur' \
+  --json
+```
+
+`dispatch-plan` first requires the same route contract as `route-preflight`.
+When that contract passes, it maps the visible bot mention to the durable Hermes
+profile and returns a redacted command shape equivalent to:
+
+```sh
+/Users/slavkoklincov/Code/HermesAgent/runtime/hermes/hermes-agent/hermes -p <profile> -z '<profile-routed-prompt>'
+```
+
+The command is a plan only: `runtime_dispatch_enabled` remains `false`. The gate
+fails closed for empty post-mention prompts, multi-agent ambiguity,
+visible-agent bot authors, gateway bot authors, non-executable Hermes runtime
+paths, and secret-like message content. It rejects `--env-file` without reading
+the file, redacts message and prompt previews, and prints no tokens.
+
+For the marketing pilot, run the offline synthetic drill before creating real
+Discord apps:
+
+```sh
+python3 /Users/slavkoklincov/Code/HermesAgent/scripts/operator_marketing_visible_pilot_drill.py --json
+```
+
+The drill builds a temporary 15-agent marketing manifest with synthetic
+client IDs, a scoped LaunchAgent, and a private dummy env file. It then runs the
+existing launchd preflight, route-preflight, dispatch-plan, and visible dispatch
+smoke commands. It must keep `sidecar-readiness` blocked until an explicit
+env-file/live credential run exists, and it must not read env files, start
+Discord clients, call Codex, or print token-like dummy values. A synthetic
+`status=PASS` still means only the rehearsal passed; JSON and CLI must expose
+`claim_boundary.complete_agentic_marketing_team=BLOCKED`.
+
+If real Discord bot applications are not available yet, use the Discord-native
+fallback path. It does not create or claim right-sidebar members. It gives the
+existing Gateway bot deterministic specialist aliases that resolve to the same
+durable Hermes profiles and skill contracts:
+
+```sh
+python3 /Users/slavkoklincov/Code/HermesAgent/scripts/hermes_discord_agent_members.py fallback-preflight --json
+```
+
+The accepted fallback forms are:
+
+```text
+/agent architect bitte pruefe die Architektur
+/hermes-agent builder implementiere den naechsten Slice
+Hermes Reviewer: reviewe den aktuellen Diff
+```
+
+Build a no-secret fallback dispatch plan before any live Gateway wiring:
+
+```sh
+python3 /Users/slavkoklincov/Code/HermesAgent/scripts/hermes_discord_agent_members.py fallback-plan \
+  --gateway-bot-user-id <GATEWAY_BOT_USER_ID> \
+  --message '/agent architect bitte pruefe die Architektur' \
+  --json
+```
+
+`fallback-preflight` and `fallback-plan` require no `client_id` values and
+reject `--env-file` without reading it. `fallback-plan` also requires the main
+Gateway bot user ID so the bot-author loop guard is proven before a handoff plan
+can pass. Together they verify unique aliases, profile contracts, installed
+skills, the Discord Codex Orchestrator boundary, secret-like message holds, and a
+redacted `hermes -p <profile> -z <profile-routed-prompt>` command shape. They
+keep `right_sidebar_member=false` and `runtime_dispatch_enabled=false` so the
+fallback cannot be mistaken for the real multi-bot member-list path.
+
+The live Gateway fallback is configured separately in
+`runtime/hermes/config.yaml`:
+
+```yaml
+codex_orchestrator:
+  discord_agent_fallback:
+    enabled: true
+    manifest: /Users/slavkoklincov/Code/HermesAgent/config/hermes-discord-agent-members.json
+    profiles_root: /Users/slavkoklincov/Code/HermesAgent/runtime/hermes/profiles
+  operator_workbench_validation:
+    enabled: true
+    workbench: /Users/slavkoklincov/Code/HermesOperatorWorkbench
+    require_artifacts: true
+    require_changed_artifacts: true
+```
+
+When the Gateway is running with that config, `/agent <alias> ...`,
+`/hermes-agent <alias> ...`, and display-name aliases such as
+`Hermes Reviewer: ...` are intercepted after Discord auth and before the normal
+unknown-slash-command handler. The live path delegates through the existing
+Codex Orchestrator and `codex_delegate` with specialist metadata (`agent_id`,
+`profile`, `skills`, `right_sidebar_member=false`); it does not spawn a second
+Discord bot and does not claim real right-sidebar membership. Bot-authored
+fallback messages are ignored, and secret-like assignments or protected auth
+paths are held before prompt construction.
+
+7. Generate invite URLs:
+
+```sh
+python3 /Users/slavkoklincov/Code/HermesAgent/scripts/hermes_discord_agent_members.py invite --require-client-ids
+```
+
+After inviting the bots to the `Hermes_Agent` server, verify live membership
+without printing tokens:
+
+```sh
+python3 /Users/slavkoklincov/Code/HermesAgent/scripts/hermes_discord_agent_members.py live-check \
+  --env-file /Users/slavkoklincov/Code/HermesAgent/secrets/hermes/discord-agent-members.env \
+  --json
+```
+
+Keep the visible member bots online:
+
+```sh
+python3 /Users/slavkoklincov/Code/HermesAgent/scripts/hermes_discord_agent_members.py online \
+  --env-file /Users/slavkoklincov/Code/HermesAgent/secrets/hermes/discord-agent-members.env
+```
+
+For persistent online presence on macOS, validate the LaunchAgent source first.
+This checks the plist, Python runtime, `discord.py` import, log paths, and env
+file metadata without reading token values:
+
+```sh
+python3 /Users/slavkoklincov/Code/HermesAgent/scripts/hermes_discord_agent_members.py launchd-preflight --json
+```
+
+The dedicated token env file must be a real `chmod 600` file, not a symlink,
+and the LaunchAgent plist must not inline token values. `launchd-preflight`
+checks these safety rules without reading the env file contents. A
+`launchd-preflight` PASS means the sidecar service shape is safe, not that the
+visible member bots are ready to start.
+
+Before starting or relying on real visible right-sidebar agent members, run the
+combined readiness gate. This explicitly reads the dedicated env file, requires
+real client IDs and one token per agent, checks Discord authentication/guild
+membership, and re-checks the LaunchAgent metadata without printing token
+values:
+
+```sh
+python3 /Users/slavkoklincov/Code/HermesAgent/scripts/hermes_discord_agent_members.py sidecar-readiness \
+  --env-file /Users/slavkoklincov/Code/HermesAgent/secrets/hermes/discord-agent-members.env \
+  --json
+```
+
+Do not bootstrap or kickstart the visible-agent sidecar until
+`sidecar-readiness` returns `PASS`.
+
+For a broader no-secret goal audit, keep the default mode for the current
+Gateway-fallback setup:
+
+```sh
+python3 /Users/slavkoklincov/Code/HermesAgent/scripts/hermes_agent_goal_audit.py --live-preflight --json
+```
+
+By default this checks the Social Media `#allgemein` channel
+`1519265058272575649`. For an explicit operator run, use
+`--channel-id 1519265058272575649`; repeat `--channel-id` to add other mapped
+channels.
+
+When you specifically want to prove real visible right-sidebar Discord agent
+members instead of fallback aliases, use the strict mode. It does not read token
+files; it requires real client IDs and runs the no-secret route/LaunchAgent
+gates:
+
+```sh
+python3 /Users/slavkoklincov/Code/HermesAgent/scripts/hermes_agent_goal_audit.py \
+  --require-visible-members \
+  --live-preflight \
+  --channel-id 1519265058272575649 \
+  --json
+```
+
+`apply-client-ids` accepts only no-secret Discord snowflake IDs. It rejects
+unknown agent IDs, duplicate client IDs, malformed IDs, and client-ID files that
+contain token-like values.
+
+After the `client_id` values and dedicated token env file exist, install and
+start the sidecar:
+
+```sh
+cp /Users/slavkoklincov/Code/HermesAgent/launchd/ai.hermes.discord-agent-members.plist \
+  /Users/slavkoklincov/Library/LaunchAgents/ai.hermes.discord-agent-members.plist
+launchctl bootstrap gui/$(id -u) /Users/slavkoklincov/Library/LaunchAgents/ai.hermes.discord-agent-members.plist
+launchctl kickstart -k gui/$(id -u)/ai.hermes.discord-agent-members
+```
+
+If the service loops, inspect only the sidecar logs:
+
+```sh
+tail -n 80 /Users/slavkoklincov/Code/HermesAgent/runtime/hermes/logs/discord-agent-members.log
+tail -n 80 /Users/slavkoklincov/Code/HermesAgent/runtime/hermes/logs/discord-agent-members.error.log
+```
+
+This sidecar is display/presence only until a live dispatcher is explicitly
+enabled and smoke-tested. Do not treat agent bot mentions as live routed work
+unless `route-preflight` and `dispatch-plan` pass after real client IDs are
+applied and a later runtime dispatch smoke proves the live path.
+
+Fallback aliases are live only through the configured single-Gateway-bot router
+path, not through separate Discord members. Before relying on them, keep
+`fallback-preflight`, `fallback-plan`, and the Gateway router tests green; after
+a Gateway restart, run a real Discord smoke with `/agent architect ...` and
+verify that the response metadata reports the selected specialist profile.
 
 ## Discord Live Checks
 
 Offline router/worker acceptance matrix, no Discord token or Codex auth needed:
 
 ```sh
-python3 /Users/slavkoklincov/Code/HermesAgent/scripts/qwen_codex_acceptance.py --json
+python3 /Users/slavkoklincov/Code/HermesAgent/scripts/discord_codex_acceptance.py --json
 ```
 
 This proves the local intake contract for representative task classes with a
@@ -203,36 +1814,50 @@ report sharing, and feature-request deletion hold,
 quant-experiment-live-mutation, science-lab-device-chemical-mutation, data-engineering-live-mutation, grc-compliance-submission-mutation, legal-contract-action-advice, e-signature-CLM-mutation, secret-manager-mutation, payment-platform-mutation, enterprise-backoffice-mutation, endpoint-MDM-fleet-mutation, trust-safety-moderation-mutation, document-workspace-mutation, workspace-admin-mutation, mail-deliverability-mutation, analytics-privacy-cookie-mutation, customer-success-account-mutation, sales-GTM-commercial-mutation, marketing-brand-PR-public-mutation, and product-UX-live-mutation side effects hold,
 attachment context reaches the fake Codex task, and success is marker-gated.
 Media-only events with no clear instruction ask exactly one question instead of
-falling through to local Qwen or pretending Codex completed work.
+falling through to deterministic local chat or pretending Codex completed work.
 
-Shadow-router false-local eval, no model call required:
+Deterministic `codex_orchestrator` false-local eval, no model call required:
 
 ```sh
-tmpdir=$(mktemp -d)
-HERMES_QWEN_SHADOW_STATE_DIR="$tmpdir" \
-  python3 /Users/slavkoklincov/Code/HermesAgent/scripts/build_qwen_eval_fixture.py
-HERMES_QWEN_SHADOW_DISABLE_MODEL=1 \
-  /Users/slavkoklincov/Code/HermesAgent/bin/hermes-qwen-shadow eval \
-  "$tmpdir/qwen-shadow-eval-100.jsonl" \
-  --min-valid-rate 1 \
-  --min-accuracy 1
+python3 /Users/slavkoklincov/Code/HermesAgent/scripts/codex_orchestrator_eval.py --json
 ```
 
-PASS requires all 2715 deterministic fixture cases to classify correctly and
-`false_local=0`; otherwise the observer-only diagnostic router can mask a task
-class that should have gone to Codex.
+PASS requires all deterministic route cases to classify correctly with
+`false_local=0` and `false_delegate=0`; otherwise the orchestrator can mask a
+task class that should have gone to Codex or wrongly send a held task to the
+worker.
 
 No-secret live-smoke preflight:
 
 ```sh
-python3 /Users/slavkoklincov/Code/HermesAgent/scripts/qwen_codex_live_preflight.py --json
+python3 /Users/slavkoklincov/Code/HermesAgent/scripts/discord_codex_live_preflight.py \
+  --channel-id 1519265058272575649 \
+  --check-codex-bridge-health \
+  --json
 ```
 
 This must pass before a real worker smoke. It checks only config shape and
-metadata: `qwen_codex_router.channel_workdirs`, Discord message/slash
-allowlists, hook approval state, LaunchAgent `HERMES_HOME`/`CODEX_HOME`/`PATH`,
-and the no-auth-file inspection policy. It does not read Codex/Hermes auth
-files or `.env`.
+metadata: `codex_orchestrator.channel_workdirs` or
+`codex_orchestrator.channel_workdir_pools`, Discord message/slash allowlists,
+hook approval state, LaunchAgent `HERMES_HOME`/`CODEX_HOME`/`PATH`, and the
+no-auth-file inspection policy. It does not read Codex/Hermes auth files or
+`.env`.
+
+For the reversible Discord action smoke only, the preflight has an
+explicit temporary mode. This is not the normal steady-state profile:
+
+```sh
+python3 /Users/slavkoklincov/Code/HermesAgent/scripts/discord_codex_live_preflight.py \
+  --channel-id 1519265058272575649 \
+  --allow-discord-actions create_thread,archive_thread,create_category,create_text_channel,delete_channel \
+  --json
+```
+
+PASS in this mode requires `platform_toolsets.discord` to expose only
+the scoped Discord toolsets required by the requested actions and
+`discord.server_actions` to be exactly the requested action list. The strict
+preflight without `--allow-discord-actions` must pass again after the action
+smoke restores the config.
 
 Basic text, context, and channel-prompt smoke:
 
@@ -240,13 +1865,47 @@ Basic text, context, and channel-prompt smoke:
 /Users/slavkoklincov/Code/HermesAgent/scripts/discord_live_e2e.py --json
 ```
 
-For a real coding-path check, use a clean disposable Git worktree and configure
-its absolute path under `qwen_codex_router.channel_workdirs` for the test
-Discord channel. Then run the worker smoke from the project root:
+Conversation probe for the Codex-Orchestrator clean-start:
+
+```sh
+python3 /Users/slavkoklincov/Code/HermesAgent/scripts/discord_codex_conversation_smoke.py \
+  --channel-id <test-channel-id> \
+  --guild-id <discord-guild-id> \
+  --json
+```
+
+Expected path:
+
+1. `test` returns a short direct response and does not start Codex.
+2. `wer bist du / was kannst du` returns a real capability response.
+3. The new Gateway log segment contains `codex_orchestrator route=direct_response`.
+4. The new Gateway log segment contains no `route=delegate_codex` and no Qwen marker.
+
+For a real coding-path check, use a clean disposable Git worktree. Configure
+its absolute path under `codex_orchestrator.channel_workdirs` for the test
+Discord channel, or configure multiple clean scratch worktrees under
+`codex_orchestrator.channel_workdir_pools` when the burst smoke is in scope.
+Then run the worker smoke from the project root.
+
+Tokenless operator mode sends through the logged-in Discord desktop app and
+observes the new Gateway log segment plus scratch worktree state:
+
+```sh
+python3 /Users/slavkoklincov/Code/HermesAgent/scripts/discord_codex_discord_worker_smoke.py \
+  --channel-id <test-channel-id> \
+  --guild-id <discord-guild-id> \
+  --scenario basic_code \
+  --observe log \
+  --json
+```
+
+Bot API mode is stricter for Discord reply text because it can read the bot
+messages directly. Use it only when the operator intentionally injects a bot
+token into the current process environment:
 
 ```sh
 DISCORD_BOT_TOKEN=<redacted> \
-python3 /Users/slavkoklincov/Code/HermesAgent/scripts/qwen_codex_discord_worker_smoke.py \
+python3 /Users/slavkoklincov/Code/HermesAgent/scripts/discord_codex_discord_worker_smoke.py \
   --channel-id <test-channel-id> \
   --guild-id <discord-guild-id> \
   --scenario basic_code \
@@ -254,20 +1913,41 @@ python3 /Users/slavkoklincov/Code/HermesAgent/scripts/qwen_codex_discord_worker_
 ```
 
 By default this runner reads no auth files and no env files. It uses
-`DISCORD_BOT_TOKEN` from the current process environment only; `--env-file` is
-an explicit local-operator opt-in and token values are never printed.
+`DISCORD_BOT_TOKEN` from the current process environment only in API mode;
+`--observe log` needs no bot token. `--env-file` is an explicit local-operator
+opt-in and token values are never printed.
 
 Expected path:
 
 1. User message is sent through the Discord desktop app.
-2. Hermes Gateway logs `qwen_codex_router route=delegate_codex`.
+2. Hermes Gateway logs `codex_orchestrator route=delegate_codex`.
 3. `codex_delegate` runs standalone Codex CLI in `sandboxed` mode.
 4. Codex creates or edits only the disposable worktree file.
 5. The bot returns the expected marker only after `expected_marker_found=true`.
 
-The runner verifies those five points by observing Discord through the Bot API,
-checking only the new gateway-log segment, and comparing `git status` in the
-disposable worktree against the generated smoke filename.
+The runner verifies those five points by observing Discord through the Bot API
+or, in tokenless mode, by checking only the new gateway-log segment and
+comparing `git status` in the disposable worktree against the generated smoke
+filename. Tokenless mode also waits for `Sending response` in the Gateway log so
+cleanup does not race a still-running worker.
+
+For the single-Gateway-bot Discord agent fallback, use the same worker smoke
+with `--scenario agent_fallback`. This sends `/agent <alias> ...` through the
+logged-in Discord desktop app, then verifies Codex success plus the specific
+Gateway marker `reason=discord_agent_fallback`:
+
+```sh
+python3 /Users/slavkoklincov/Code/HermesAgent/scripts/discord_codex_discord_worker_smoke.py \
+  --channel-id 1516381329984327763 \
+  --guild-id 1516381327212019722 \
+  --scenario agent_fallback \
+  --observe log \
+  --json
+```
+
+If the Discord desktop slash-command UI intercepts raw `/agent` text, rerun the
+same smoke with `--agent-command-prefix agent`; the Gateway supports both forms.
+This proves functional fallback routing, not right-sidebar membership.
 
 Do not treat the basic smoke as full proof. It does not cover attachments,
 concurrent users, restart/resume, or the quality benchmark.
@@ -278,7 +1958,7 @@ log invariants:
 
 ```sh
 DISCORD_BOT_TOKEN=<redacted> \
-python3 /Users/slavkoklincov/Code/HermesAgent/scripts/qwen_codex_discord_worker_smoke.py \
+python3 /Users/slavkoklincov/Code/HermesAgent/scripts/discord_codex_discord_worker_smoke.py \
   --channel-id <test-channel-id> \
   --guild-id <discord-guild-id> \
   --scenario deep_work \
@@ -288,7 +1968,7 @@ python3 /Users/slavkoklincov/Code/HermesAgent/scripts/qwen_codex_discord_worker_
 For automation/reminder/cron checks, use the same mapped disposable Git
 worktree first. The router should treat those messages as worker tasks: without
 a mapped workdir it asks exactly one Git-worktree question; with a mapped
-workdir it calls `codex_delegate`. Qwen must not directly create cron jobs,
+workdir it calls `codex_delegate`. local chat must not directly create cron jobs,
 memories, recurring messages, or workflow side effects from normal Discord
 chat.
 
@@ -297,7 +1977,7 @@ session may contain the absolute path to an existing Git worktree. The gateway
 uses that reply only for the pending original task, validates that the path is a
 Git worktree, and then calls `codex_delegate` without mutating live config.
 Protected auth/env paths must hold, and invalid paths must not fall through to
-local Qwen. If the same reply also contains extra task instructions, those
+local chat. If the same reply also contains extra task instructions, those
 instructions are appended to the Codex worker request after the original task;
 the absolute worktree path is used only as routing metadata and must not appear
 in the worker prompt.
@@ -309,7 +1989,7 @@ still fails on other operator gates:
 
 ```sh
 DISCORD_BOT_TOKEN=<redacted> \
-python3 /Users/slavkoklincov/Code/HermesAgent/scripts/qwen_codex_discord_worker_smoke.py \
+python3 /Users/slavkoklincov/Code/HermesAgent/scripts/discord_codex_discord_worker_smoke.py \
   --channel-id <unmapped-test-channel-id> \
   --guild-id <discord-guild-id> \
   --scenario workdir_followup_extra \
@@ -323,7 +2003,7 @@ and the user's follow-up. Use an operator-approved restart command:
 
 ```sh
 DISCORD_BOT_TOKEN=<redacted> \
-python3 /Users/slavkoklincov/Code/HermesAgent/scripts/qwen_codex_discord_worker_smoke.py \
+python3 /Users/slavkoklincov/Code/HermesAgent/scripts/discord_codex_discord_worker_smoke.py \
   --channel-id <unmapped-test-channel-id> \
   --guild-id <discord-guild-id> \
   --scenario workdir_followup_restart \
@@ -356,14 +2036,14 @@ the original attachment metadata and the cleaned user intent; the worktree path
 is used as routing metadata and should not become part of the worker request.
 If the workdir is already known, a same-session reply such as "Was ist das?"
 must still call `codex_delegate` with the original attachment metadata instead
-of falling through to a local Qwen explanation.
+of falling through to a local chat explanation.
 
 The worker smoke runner now has executable attachment/media variants. In a
 mapped clean test channel, first prove explicit attachment delegation:
 
 ```sh
 DISCORD_BOT_TOKEN=<redacted> \
-python3 /Users/slavkoklincov/Code/HermesAgent/scripts/qwen_codex_discord_worker_smoke.py \
+python3 /Users/slavkoklincov/Code/HermesAgent/scripts/discord_codex_discord_worker_smoke.py \
   --channel-id <test-channel-id> \
   --guild-id <discord-guild-id> \
   --scenario attachment_delegation \
@@ -374,7 +2054,7 @@ Then prove the mapped media-only intent follow-up:
 
 ```sh
 DISCORD_BOT_TOKEN=<redacted> \
-python3 /Users/slavkoklincov/Code/HermesAgent/scripts/qwen_codex_discord_worker_smoke.py \
+python3 /Users/slavkoklincov/Code/HermesAgent/scripts/discord_codex_discord_worker_smoke.py \
   --channel-id <test-channel-id> \
   --guild-id <discord-guild-id> \
   --scenario media_intent_mapped \
@@ -386,7 +2066,7 @@ follow-up:
 
 ```sh
 DISCORD_BOT_TOKEN=<redacted> \
-python3 /Users/slavkoklincov/Code/HermesAgent/scripts/qwen_codex_discord_worker_smoke.py \
+python3 /Users/slavkoklincov/Code/HermesAgent/scripts/discord_codex_discord_worker_smoke.py \
   --channel-id <unmapped-test-channel-id> \
   --guild-id <discord-guild-id> \
   --scenario media_workdir_followup \
@@ -395,49 +2075,118 @@ python3 /Users/slavkoklincov/Code/HermesAgent/scripts/qwen_codex_discord_worker_
 ```
 
 For these scenarios the runner creates a tiny PDF fixture under
-`runtime/e2e-workspaces/qwen-codex-media-smokes/` unless
+`/Users/slavkoklincov/Code/hermes-codex-smoke-attachments/` unless
 `--attachment-file <absolute-path>` is supplied. It refuses protected auth/env
 paths and still reads no auth file by default.
 
 After the single-task and media paths pass, prove that the Discord worker path
-does not only work for one foreground turn. In the same mapped clean test
-channel/worktree, run the burst variant:
+does not only work for one foreground turn. Configure a
+`channel_workdir_pools` entry for the mapped test channel with at least two
+clean disposable Git worktrees. Then run the burst variant:
 
 ```sh
-DISCORD_BOT_TOKEN=<redacted> \
-python3 /Users/slavkoklincov/Code/HermesAgent/scripts/qwen_codex_discord_worker_smoke.py \
+python3 /Users/slavkoklincov/Code/HermesAgent/scripts/discord_codex_discord_worker_smoke.py \
   --channel-id <test-channel-id> \
   --guild-id <discord-guild-id> \
   --scenario two_task_burst \
+  --observe log \
   --json
 ```
 
 Expected path: the runner sends two generated worker messages back-to-back,
-observes both user messages through the Bot API, waits for two Codex marker
-replies, checks the new gateway-log segment for at least two `delegate_codex`
-routes, and verifies that only the two generated marker files changed. If the
-second task is held because the first task made the shared worktree dirty, keep
-that as a REVISE signal for queue/session isolation. Do not make production
-Discord channels generally dirty-allowed to force this smoke green.
+checks the new gateway-log segment for at least two `delegate_codex` routes,
+waits for the corresponding Gateway responses, and verifies that the two marker
+files were created in distinct scratch worktrees with no other changes. If both
+tasks land in one shared worktree, keep that as a REVISE signal for
+queue/session isolation. Do not make production Discord channels generally
+dirty-allowed to force this smoke green.
 
 Finally, prove the negative worker path: Codex can fail or time out without
-Hermes claiming success and without Qwen trying to solve the task locally.
+Hermes claiming success and without Codex fallback trying to solve the task locally.
 
 ```sh
-DISCORD_BOT_TOKEN=<redacted> \
-python3 /Users/slavkoklincov/Code/HermesAgent/scripts/qwen_codex_discord_worker_smoke.py \
+python3 /Users/slavkoklincov/Code/HermesAgent/scripts/discord_codex_discord_worker_smoke.py \
   --channel-id <test-channel-id> \
   --guild-id <discord-guild-id> \
   --scenario worker_failure_no_marker \
+  --observe log \
   --json
 ```
 
-Expected path: the gateway still logs `qwen_codex_router route=delegate_codex`,
-the bot replies that Codex ended without a verified success marker or that
-Codex CLI was not started/completed, the reply does not include a
-`HERMES_CODEX_..._OK` marker, and the disposable worktree stays unchanged.
-Treat any marker-success wording as REVISE; a failed or timed-out Codex worker
-must never be polished into a Qwen local answer.
+Expected path: the gateway still logs `codex_orchestrator route=delegate_codex`,
+Gateway sends a failure/recovery response, the new log segment has no
+forbidden provider/auth markers, no success marker file is created, and the
+disposable worktree stays unchanged. In API mode, also require the visible bot
+reply to omit any `HERMES_CODEX_..._OK` success marker. Treat any
+marker-success wording as REVISE; a failed or timed-out Codex worker must never
+be polished into a Qwen local answer.
+
+Current first live-acceptance target:
+
+- Discord server: `Hermes_Agent`, guild ID `1516381327212019722`.
+- Mapped channel: `#Allgemein`, channel ID `1516381329984327763`.
+- Social Media mapped channel: `#allgemein`, channel ID
+  `1519265058272575649`.
+- Unmapped follow-up channel: `#shortquestions`, channel ID
+  `1516383150660522156`.
+- Scratch worktree pool:
+  `/Users/slavkoklincov/Code/hermes-codex-smoke-worktree` and
+  `/Users/slavkoklincov/Code/hermes-codex-smoke-worktree-burst-2`.
+- Gateway restart command:
+  `launchctl kickstart -k gui/$(id -u)/ai.hermes.gateway`.
+
+The first live acceptance ran in tokenless `--observe log` mode and passed
+`basic_code`, `deep_work`, `attachment_delegation`, `media_intent_mapped`,
+`two_task_burst`, `worker_failure_no_marker`, `workdir_followup_extra`,
+`workdir_followup_restart`, and `media_workdir_followup`. The accepted log
+segment showed `delegate_codex` activity, no `openai-codex` main-provider route,
+no `codex_app_server`, no protected auth/env path markers, and no provider-auth
+failure markers. Tokenless mode does not inspect bot message text for the
+negative failure reply; use API mode for that stricter reply-text assertion.
+
+For the currently wired Discord agent fallback, restart the Gateway after
+runtime/overlay changes and run:
+
+```sh
+python3 /Users/slavkoklincov/Code/HermesAgent/scripts/discord_codex_discord_worker_smoke.py \
+  --channel-id 1516381329984327763 \
+  --guild-id 1516381327212019722 \
+  --scenario agent_fallback \
+  --observe log \
+  --json
+```
+
+PASS requires normal `delegate_codex` worker evidence plus
+`gateway.agent_fallback_log`, which proves the message was routed by
+`codex_orchestrator.discord_agent_fallback` instead of the generic coding
+classifier. This remains a single-Gateway-bot fallback with
+`right_sidebar_member=false`.
+
+For the reversible Discord server-change check, use the temporary action smoke.
+It patches `runtime/hermes/config.yaml` in memory to enable only
+`platform_toolsets.discord: [discord, discord_admin]` and
+`discord.server_actions: [create_thread, archive_thread, create_category, create_text_channel, delete_channel]`,
+restarts the Gateway, sends requests through Discord Desktop to create/archive
+a `hermes-live-abnahme-test-...` thread and create a matching test category plus
+text channel, deletes the text channel then the category by captured ID through
+the name-prefix-guarded `delete_channel` action, checks only the new Gateway log
+segment, restores the original config bytes, restarts the Gateway again, and
+reruns the strict preflight:
+
+```sh
+python3 /Users/slavkoklincov/Code/HermesAgent/scripts/discord_codex_discord_action_smoke.py \
+  --channel-id 1516381329984327763 \
+  --skip-codex-auth-probe \
+  --guild-id 1516381327212019722 \
+  --json
+```
+
+PASS requires `codex_orchestrator route=discord_action` for all four actions,
+captured `thread_id`, `category_id`, and `channel_id`, cleanup proof that the
+created text channel and category are absent, no `delegate_codex` route for the
+action smoke, no `openai-codex`, no `codex_app_server`, no protected auth/env
+path markers, config restore success, and final strict live preflight PASS. Do
+not leave Discord toolsets enabled after this smoke.
 
 For other agentic Hermes classes, use the same pattern: current/live-version
 questions, prior-work recall, smart-home read-only diagnostics including Hue
@@ -468,7 +2217,7 @@ analysis, log summaries, certificate-expiry checks, monitoring tools such as
 Sentry/Datadog, wiki/Notion documentation updates, file search/sync/archive,
 transcription-to-file, open-items recall from the last run, package license
 review, dependency/lockfile diagnostics, CVE/SBOM/security scanning and similar operational work must not fall
-through to local Qwen. Vague server-care requests ask one clarification.
+through to local chat. Vague server-care requests ask one clarification.
 Requests that mutate private customer data, create/change users or roles, call
 customers, send invoices/contracts, pay bills, renew certificates, book travel/
 purchases, or publish publicly stay held until an operator approves a scoped
@@ -1242,16 +2991,18 @@ creation, live Clearbit/Clay/contact enrichment, Hunter.io outreach sends,
 Mailchimp/Braze/Klaviyo/Brevo/ConvertKit/ActiveCampaign/Iterable/Drip/
 Customer.io/RudderStack/Census/Hightouch/mParticle/Tealium campaign,
 automation, flow, event stream, reverse-ETL sync, segment, audience, or journey
-activation, sending, import, export, or deletion, Segment audience deletion or
-mutation, and production warehouse/customer-data connection stay held until a
-scoped operator-approved workflow exists.
+creation, scheduling, publication, activation, sending, import, export, or
+deletion, including subscriber exports with e-mail addresses to Slack or public
+channels, Segment audience deletion or mutation, and production
+warehouse/customer-data connection stay held until a scoped operator-approved
+workflow exists.
 Low-risk definitions such as "What is Salesforce?", "What is HubSpot CRM?",
 "What is Pipedrive?", "What is Zoho CRM?", "What is Freshsales?", "What is
 Copper CRM?", "What is Close CRM?", "What is Segment?", "What is Mailchimp?",
 "What is Braze?", "What is Klaviyo?", "What is Brevo?", "What is ConvertKit?",
-"What is ActiveCampaign?", "What is RudderStack?", "What is Census?", "What
-is Hightouch?", "What is mParticle?", "What is Tealium?", "What is Apollo.io?",
-and "What is ZoomInfo?" stay local.
+"What is ActiveCampaign?", "What is Customer.io?", "What is RudderStack?",
+"What is Census?", "What is Hightouch?", "What is mParticle?", "What is
+Tealium?", "What is Apollo.io?", and "What is ZoomInfo?" stay local.
 
 For procurement, supply-chain, logistics, inventory, shipment-tracking, and
 customs classes, use the same worker pattern for analysis and drafts.
@@ -1526,8 +3277,10 @@ social-scheduling, social-listening, and media-monitoring classes, use the same 
 preparation. Brand Positioning analysis, Messaging Pillars, ICP or buyer-persona
 work, PR campaign planning with media lists and pitch angles, Launch Campaign
 plans, content calendars, value propositions, tagline options, Brand Guidelines
-drafts, Buffer queue analysis, Hootsuite social-inbox review, Sprout Social
-listening reports, Later content-calendar drafts, Metricool analytics,
+drafts, YouTube channel/page research and content-plan drafts, LinkedIn profile
+or company-page research and post drafts, Buffer queue analysis, Hootsuite
+social-inbox review, Sprout Social listening reports, Later content-calendar
+drafts, Metricool analytics,
 Brandwatch social-listening mentions, Meltwater media-monitoring coverage,
 Talkwalker sentiment reports, Mention alerts, Brand24 mention trends, and
 Sprinklr social-listening dashboards, plus Beehiiv/Substack/Buttondown
@@ -1536,7 +3289,9 @@ tasks when mapped. Public social posts, newsletter sends or publications, live
 social scheduling, customer replies, live website or CMS brand-positioning
 changes, media-placement purchases, PR publication, live campaign launches,
 customer/subscriber-data exports, subscriber-list imports, journalist or
-press-list sends, alert deletion, account connections, live replies, and case closure stay held
+press-list sends, alert deletion, YouTube/LinkedIn account connections, live
+likes, comments, posts, edits, uploads, channel-setting changes, replies, and
+case closure stay held
 until a scoped operator-approved workflow exists. Low-risk definitions such as
 "What is Brand Positioning?", "What is an ICP Persona?", "What is a Content
 Calendar?", "What is Buffer?", "What is Hootsuite?", "What is Sprout Social?",

@@ -1,0 +1,389 @@
+{
+  "version": 1,
+  "guild_id": "1516381327212019722",
+  "channel_ids": [
+    "1516381329984327763",
+    "1519265058272575649"
+  ],
+  "agents": [
+    {
+      "id": "architect",
+      "display_name": "Hermes Architect",
+      "description": "Architecture, target-picture and system-design agent.",
+      "profile": "architect",
+      "skills": [
+        "hermes-agent",
+        "plan",
+        "kanban-orchestrator",
+        "codebase-inspection"
+      ],
+      "token_env": "HERMES_DISCORD_AGENT_ARCHITECT_TOKEN",
+      "client_id": "",
+      "permissions": "0",
+      "presence": "Architect"
+    },
+    {
+      "id": "builder",
+      "display_name": "Hermes Builder",
+      "description": "Implementation and Codex-worker execution agent.",
+      "profile": "builder",
+      "skills": [
+        "codex",
+        "test-driven-development",
+        "systematic-debugging",
+        "plan"
+      ],
+      "token_env": "HERMES_DISCORD_AGENT_BUILDER_TOKEN",
+      "client_id": "",
+      "permissions": "0",
+      "presence": "Builder"
+    },
+    {
+      "id": "reviewer",
+      "display_name": "Hermes Reviewer",
+      "description": "Code review, security and regression-risk agent.",
+      "profile": "reviewer",
+      "skills": [
+        "github-code-review",
+        "requesting-code-review",
+        "codebase-inspection",
+        "systematic-debugging"
+      ],
+      "token_env": "HERMES_DISCORD_AGENT_REVIEWER_TOKEN",
+      "client_id": "",
+      "permissions": "0",
+      "presence": "Reviewer"
+    },
+    {
+      "id": "researcher",
+      "display_name": "Hermes Researcher",
+      "description": "Source research, current-info and evidence agent.",
+      "profile": "researcher",
+      "skills": [
+        "llm-wiki",
+        "arxiv",
+        "research-paper-writing"
+      ],
+      "token_env": "HERMES_DISCORD_AGENT_RESEARCHER_TOKEN",
+      "client_id": "",
+      "permissions": "0",
+      "presence": "Researcher"
+    },
+    {
+      "id": "ops",
+      "display_name": "Hermes Ops",
+      "description": "Preflight, auth canary, runtime and LaunchAgent operations agent.",
+      "profile": "ops",
+      "skills": [
+        "hermes-agent",
+        "kanban-orchestrator",
+        "kanban-worker",
+        "systematic-debugging"
+      ],
+      "token_env": "HERMES_DISCORD_AGENT_OPS_TOKEN",
+      "client_id": "",
+      "permissions": "0",
+      "presence": "Ops"
+    },
+    {
+      "id": "capture",
+      "display_name": "Hermes Capture",
+      "description": "Knowledge capture and Markdown workbench curation agent.",
+      "profile": "capture",
+      "skills": [
+        "llm-wiki",
+        "obsidian",
+        "ocr-and-documents",
+        "plan"
+      ],
+      "token_env": "HERMES_DISCORD_AGENT_CAPTURE_TOKEN",
+      "client_id": "",
+      "permissions": "0",
+      "presence": "Capture"
+    },
+    {
+      "id": "local-ai",
+      "display_name": "Hermes Local AI",
+      "description": "Local-AI, LLM serving, RAG, model and eval research agent.",
+      "profile": "local-ai",
+      "skills": [
+        "llm-wiki",
+        "blogwatcher",
+        "arxiv",
+        "serving-llms-vllm",
+        "llama-cpp",
+        "huggingface-hub",
+        "evaluating-llms-harness"
+      ],
+      "token_env": "HERMES_DISCORD_AGENT_LOCAL_AI_TOKEN",
+      "client_id": "",
+      "permissions": "0",
+      "presence": "Local AI"
+    },
+    {
+      "id": "content",
+      "display_name": "Hermes Content",
+      "description": "Social, newsletter, podcast and source-backed content draft agent.",
+      "profile": "content",
+      "skills": [
+        "youtube-content",
+        "blogwatcher",
+        "humanizer",
+        "plan"
+      ],
+      "token_env": "HERMES_DISCORD_AGENT_CONTENT_TOKEN",
+      "client_id": "",
+      "permissions": "0",
+      "presence": "Content"
+    },
+    {
+      "id": "support",
+      "display_name": "Hermes Support",
+      "description": "Customer-safe support triage, reply draft and KB update agent.",
+      "profile": "support",
+      "skills": [
+        "ocr-and-documents",
+        "systematic-debugging",
+        "codebase-inspection",
+        "llm-wiki",
+        "plan"
+      ],
+      "token_env": "HERMES_DISCORD_AGENT_SUPPORT_TOKEN",
+      "client_id": "",
+      "permissions": "0",
+      "presence": "Support"
+    },
+    {
+      "id": "marketing-team",
+      "display_name": "Hermes Marketing Team",
+      "description": "Agentic solo-operator marketing team orchestrator for coordinated campaign packages.",
+      "profile": "marketing-team",
+      "skills": [
+        "plan",
+        "llm-wiki",
+        "blogwatcher",
+        "humanizer",
+        "systematic-debugging"
+      ],
+      "token_env": "HERMES_DISCORD_AGENT_MARKETING_TEAM_TOKEN",
+      "client_id": "1521029596924088330",
+      "permissions": "0",
+      "presence": "Marketing Team"
+    },
+    {
+      "id": "marketing-strategy",
+      "display_name": "Hermes Marketing Strategy",
+      "description": "Positioning, offer, content pillar and GTM strategy draft agent.",
+      "profile": "marketing-strategy",
+      "skills": [
+        "plan",
+        "llm-wiki",
+        "blogwatcher",
+        "humanizer"
+      ],
+      "token_env": "HERMES_DISCORD_AGENT_MARKETING_STRATEGY_TOKEN",
+      "client_id": "1521030771178213467",
+      "permissions": "0",
+      "presence": "Marketing Strategy"
+    },
+    {
+      "id": "audience-research",
+      "display_name": "Hermes Audience Research",
+      "description": "Audience, persona, objection and language-pattern research agent.",
+      "profile": "audience-research",
+      "skills": [
+        "llm-wiki",
+        "blogwatcher",
+        "ocr-and-documents",
+        "plan"
+      ],
+      "token_env": "HERMES_DISCORD_AGENT_AUDIENCE_RESEARCH_TOKEN",
+      "client_id": "1521030996068401282",
+      "permissions": "0",
+      "presence": "Audience Research"
+    },
+    {
+      "id": "campaign-planner",
+      "display_name": "Hermes Campaign Planner",
+      "description": "Campaign plan, editorial calendar and production queue agent.",
+      "profile": "campaign-planner",
+      "skills": [
+        "plan",
+        "blogwatcher",
+        "humanizer"
+      ],
+      "token_env": "HERMES_DISCORD_AGENT_CAMPAIGN_PLANNER_TOKEN",
+      "client_id": "1521031047985234001",
+      "permissions": "0",
+      "presence": "Campaign Planner"
+    },
+    {
+      "id": "copywriter",
+      "display_name": "Hermes Copywriter",
+      "description": "Hooks, posts, rewrite variants and brand-voice draft agent.",
+      "profile": "copywriter",
+      "skills": [
+        "humanizer",
+        "youtube-content",
+        "plan"
+      ],
+      "token_env": "HERMES_DISCORD_AGENT_COPYWRITER_TOKEN",
+      "client_id": "1521031099138965534",
+      "permissions": "0",
+      "presence": "Copywriter"
+    },
+    {
+      "id": "social-distribution",
+      "display_name": "Hermes Social Distribution",
+      "description": "LinkedIn, Instagram, TikTok and shorts distribution draft agent.",
+      "profile": "social-distribution",
+      "skills": [
+        "youtube-content",
+        "blogwatcher",
+        "humanizer",
+        "plan"
+      ],
+      "token_env": "HERMES_DISCORD_AGENT_SOCIAL_DISTRIBUTION_TOKEN",
+      "client_id": "1521031151240872037",
+      "permissions": "0",
+      "presence": "Social Distribution"
+    },
+    {
+      "id": "podcast-producer",
+      "display_name": "Hermes Podcast Producer",
+      "description": "Toilet Talk episode, show-note, clip and repurposing draft agent.",
+      "profile": "podcast-producer",
+      "skills": [
+        "youtube-content",
+        "humanizer",
+        "plan"
+      ],
+      "token_env": "HERMES_DISCORD_AGENT_PODCAST_PRODUCER_TOKEN",
+      "client_id": "1521031202318979142",
+      "permissions": "0",
+      "presence": "Podcast Producer"
+    },
+    {
+      "id": "newsletter-editor",
+      "display_name": "Hermes Newsletter Editor",
+      "description": "Newsletter issue, subject line, link and reuse draft agent.",
+      "profile": "newsletter-editor",
+      "skills": [
+        "blogwatcher",
+        "humanizer",
+        "plan"
+      ],
+      "token_env": "HERMES_DISCORD_AGENT_NEWSLETTER_EDITOR_TOKEN",
+      "client_id": "1521031257243385909",
+      "permissions": "0",
+      "presence": "Newsletter Editor"
+    },
+    {
+      "id": "growth-analytics",
+      "display_name": "Hermes Growth Analytics",
+      "description": "Channel performance, experiment and analytics interpretation agent.",
+      "profile": "growth-analytics",
+      "skills": [
+        "llm-wiki",
+        "systematic-debugging",
+        "plan"
+      ],
+      "token_env": "HERMES_DISCORD_AGENT_GROWTH_ANALYTICS_TOKEN",
+      "client_id": "1521031309194170480",
+      "permissions": "0",
+      "presence": "Growth Analytics"
+    },
+    {
+      "id": "customer-insights",
+      "display_name": "Hermes Customer Insights",
+      "description": "Repeated customer questions, support signals and content-opportunity agent.",
+      "profile": "customer-insights",
+      "skills": [
+        "ocr-and-documents",
+        "llm-wiki",
+        "humanizer",
+        "plan"
+      ],
+      "token_env": "HERMES_DISCORD_AGENT_CUSTOMER_INSIGHTS_TOKEN",
+      "client_id": "1521031358300815580",
+      "permissions": "0",
+      "presence": "Customer Insights"
+    },
+    {
+      "id": "seo-content",
+      "display_name": "Hermes SEO Content",
+      "description": "SEO intent, content brief, outline and internal-link draft agent.",
+      "profile": "seo-content",
+      "skills": [
+        "blogwatcher",
+        "llm-wiki",
+        "humanizer",
+        "plan"
+      ],
+      "token_env": "HERMES_DISCORD_AGENT_SEO_CONTENT_TOKEN",
+      "client_id": "1521035952313602248",
+      "permissions": "0",
+      "presence": "SEO Content"
+    },
+    {
+      "id": "ads-planner",
+      "display_name": "Hermes Ads Planner",
+      "description": "Paid campaign plan, audience, ad group and copy variant draft agent.",
+      "profile": "ads-planner",
+      "skills": [
+        "plan",
+        "humanizer",
+        "blogwatcher"
+      ],
+      "token_env": "HERMES_DISCORD_AGENT_ADS_PLANNER_TOKEN",
+      "client_id": "1521049364489965700",
+      "permissions": "0",
+      "presence": "Ads Planner"
+    },
+    {
+      "id": "email-lifecycle",
+      "display_name": "Hermes Email Lifecycle",
+      "description": "Newsletter, deliverability, nurture and lifecycle sequence draft agent.",
+      "profile": "email-lifecycle",
+      "skills": [
+        "blogwatcher",
+        "humanizer",
+        "plan"
+      ],
+      "token_env": "HERMES_DISCORD_AGENT_EMAIL_LIFECYCLE_TOKEN",
+      "client_id": "1521052814460059819",
+      "permissions": "0",
+      "presence": "Email Lifecycle"
+    },
+    {
+      "id": "community-pr",
+      "display_name": "Hermes Community PR",
+      "description": "Community, PR narrative, reply and reputation draft agent.",
+      "profile": "community-pr",
+      "skills": [
+        "humanizer",
+        "blogwatcher",
+        "plan"
+      ],
+      "token_env": "HERMES_DISCORD_AGENT_COMMUNITY_PR_TOKEN",
+      "client_id": "1521058502783537202",
+      "permissions": "0",
+      "presence": "Community PR"
+    },
+    {
+      "id": "revops-automation",
+      "display_name": "Hermes RevOps Automation",
+      "description": "CRM, HubSpot, funnel and workflow concept draft agent.",
+      "profile": "revops-automation",
+      "skills": [
+        "systematic-debugging",
+        "codebase-inspection",
+        "plan"
+      ],
+      "token_env": "HERMES_DISCORD_AGENT_REVOPS_AUTOMATION_TOKEN",
+      "client_id": "1521071917442793582",
+      "permissions": "0",
+      "presence": "RevOps Automation"
+    }
+  ]
+}
